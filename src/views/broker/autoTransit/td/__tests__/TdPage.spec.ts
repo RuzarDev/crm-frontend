@@ -135,10 +135,13 @@ describe('TdPage', () => {
     await items[1].trigger('click')
     await settle()
     expect(spy).toHaveBeenCalled()
-    // Пункт товара ведёт к самой карточке товара 2 внутри раздела «Товары».
+    // Пункт товара ведёт к полю кода в карточке товара 2 (по центру окна, аудит 30.11), а не к верху раздела под шапкой.
     const target = spy.mock.contexts.at(-1) as HTMLElement
     expect(target.closest('#sec-goods')).not.toBeNull()
-    expect(target).toBe(w.findAll('[data-goods-card]')[1]!.element)
+    expect(target.closest('[data-goods-card]')).toBe(w.findAll('[data-goods-card]')[1]!.element)
+    expect(target.getAttribute('data-f')).toBe('tnvedCode')
+    expect(spy.mock.calls.at(-1)![0]).toMatchObject({ block: 'center' })
+    expect(target.style.scrollMarginTop).toBe('80px')
   })
 
   it('только для чтения: разделы получают readonly, кнопки сохранения нет, причина видна', async () => {
@@ -393,7 +396,10 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
     const spy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {})
     await item.trigger('click')
     await settle()
-    expect(spy.mock.instances[0]).toBe(document.getElementById('sec-vehicles'))
+    const sec = document.getElementById('sec-vehicles')!
+    expect(spy.mock.instances[0]).toBe(sec)
+    // Верх раздела — ниже липкой шапки (64 по умолчанию + 16), а не под ней (аудит 30.11).
+    expect(sec.style.scrollMarginTop).toBe('80px')
     spy.mockRestore()
   })
 

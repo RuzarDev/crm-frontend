@@ -173,13 +173,25 @@ const goToMissing = async (m: DeclarationMissing) => {
   const { field, index } = missingTarget(m)
   const key = parseMissingKey(m.key)
   const card = section === 'goods' && key.head === 'goods' && key.index != null ? await goodsCard(el, key.index) : null
-  ;(card ?? el).scrollIntoView({ behavior: 'smooth', block: card ? 'center' : 'start' })
-  if (!field) return
-  const target = card ? card.querySelector<HTMLElement>(`[data-f="${field}"]`) : el.querySelectorAll<HTMLElement>(`[data-f="${field}"]`)[index]
+  const target = !field ? null
+    : card ? card.querySelector<HTMLElement>(`[data-f="${field}"]`) : el.querySelectorAll<HTMLElement>(`[data-f="${field}"]`)[index]
+  // Аудит 30.11: к самому полю (по центру окна), иначе к карточке товара, иначе к разделу; верх — ниже липкой шапки и ленты
+  // разделов (scroll-margin), а не под ними.
+  const shown = target ?? card ?? el
+  shown.style.scrollMarginTop = `${stickyTop(shown)}px`
+  shown.scrollIntoView({ behavior: 'smooth', block: shown === el ? 'start' : 'center' })
   const focusable = target?.matches('input,button,textarea,[tabindex]')
     ? target
     : target?.querySelector<HTMLElement>('input,button,textarea,[tabindex]:not([tabindex="-1"])')
   focusable?.focus({ preventScroll: true })
+}
+
+/** Сколько сверху закрыто липкими полосами: шапка оболочки (--shell-header-h), на узком экране — ещё лента разделов. */
+function stickyTop(el: HTMLElement): number {
+  const h = parseFloat(getComputedStyle(el).getPropertyValue('--shell-header-h'))
+  const wide = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)').matches : true
+  const nav = wide ? 0 : document.querySelector<HTMLElement>('[data-td-nav]')?.offsetHeight ?? 0
+  return (Number.isFinite(h) ? h : 64) + nav + 16
 }
 
 // ---- Защита правок ----
