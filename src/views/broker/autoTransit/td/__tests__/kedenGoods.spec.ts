@@ -167,3 +167,19 @@ describe('kedenGoodsCheck: вид упаковки (проверка импор�
   })
 })
 
+
+describe('места: товары в общем месте (решение владельца 30.11)', () => {
+  it('0 мест рядом с товаром с местами — «в упаковке» с видом, без количества упаковок; предупреждение sharedPlace', () => {
+    const d = src([full({ packagesCount: 1 }), full({ packagesCount: 0 })])
+    const rows = kedenGoodsRows(d).rows
+    expect(rows[0]!.slice(9, 13)).toEqual(['1', '1', 'PK', '1'])
+    expect(rows[1]!.slice(9, 13)).toEqual(['0', '1', 'PK', ''])
+    const r = kedenGoodsCheck(d)
+    expect(r.warnings.find((x) => x.key === 'sharedPlace')?.numbers).toEqual([2])
+    expect(r.errors.find((x) => x.key === 'noPackageKind')).toBeUndefined()
+  })
+  it('без вида упаковки — ошибка и у товара с 0 мест в общем месте', () => {
+    const r = kedenGoodsCheck(src([full({ packagesCount: 1 }), full({ packagesCount: 0 })], { packages: [] }))
+    expect(r.errors.find((x) => x.key === 'noPackageKind')?.numbers).toEqual([1, 2])
+  })
+})

@@ -90,19 +90,26 @@ const unitOf = (g: ReestrGoodsItemInput): string | null => okeiCode(g.unitCode) 
 /** Валюта товара; пусто — валюта ТД (transit.docCurrencyCode); нет и её — пусто. */
 const currencyOf = (g: ReestrGoodsItemInput, draft: KedenGoodsSource): string => text(g.currency) || text(draft.transit?.docCurrencyCode)
 
+const placesOf = (g: ReestrGoodsItemInput): number =>
+  typeof g.packagesCount === 'number' && Number.isFinite(g.packagesCount) ? g.packagesCount : 0
+const isZeroPlaces = (g: ReestrGoodsItemInput): boolean => g.packagesCount === 0
+
 export function kedenGoodsRows(draft: KedenGoodsSource, refs: KedenRefs = {}): KedenTable {
   const goods = Array.isArray(draft.goods) ? draft.goods : []
   // Вид упаковки и описание места у товара не хранятся: берём из «Упаковки» партии, когда оно одно; контейнер — тоже один.
   const packageType = single((draft.packages ?? []).map((p) => p.packageTypeCode))
   const packageText = single((draft.packages ?? []).map((p) => p.description))
   const container = (draft.containers ?? []).length === 1 ? text(draft.containers[0]!.containerNumber) : ''
+  // Товар с 0 мест рядом с товарами с местами — лежит в одном месте с ними (паллета на несколько товаров, решение владельца
+  // 30.11: места распределяются по весу, остальным 0). Он в упаковке: «1» и вид упаковки, количество упаковок пусто.
+  const anyPlaces = goods.some((g) => placesOf(g) > 0)
   const rows = goods.map((g: ReestrGoodsItemInput) => {
-    const places = typeof g.packagesCount === 'number' && Number.isFinite(g.packagesCount) ? g.packagesCount : 0
-    const packed = places > 0
+    const places = placesOf(g)
+    const packed = places > 0 || (anyPlaces && isZeroPlaces(g))
     return [
       digits(g.tnvedCode), text(g.description), countryAlpha2(g.countryOfOrigin, refs.alpha2ByCode), num(g.customsValue), currencyOf(g, draft),
       num(g.grossWeightKg), num(g.netWeightKg), num(g.quantity), '0',
-      num(g.packagesCount), packed ? '1' : '0', packed ? packageType : '', packed ? num(g.packagesCount) : '',
+      num(g.packagesCount), packed ? '1' : '0', packed ? packageType : '', places > 0 ? num(g.packagesCount) : '',
       packed ? packageText : '', container,
     ]
   })
@@ -110,7 +117,7 @@ export function kedenGoodsRows(draft: KedenGoodsSource, refs: KedenRefs = {}): K
 }
 
 export type KedenIssueKind = 'noQuantity' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
-  | 'unitMismatch' | 'unitUnknown' | 'countryNotIso'
+  | 'unitMismatch' | 'unitUnknown' | 'countryNotIso' | 'sharedPlace'
 /**
  * Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски;
  * detail — пояснение (единицы «кор ≠ ШТ», нераспознанные единицы и страны).
@@ -143,7 +150,10 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
   // Вид упаковки КЕДЕН требует у каждого товара с местами (проверка импорта ПИ 26.11); у товара он не хранится — берётся из
   // «Упаковки», когда там один вид. Нет или разные — ошибка с подсказкой заполнить «Упаковку».
   const packageKind = single((draft.packages ?? []).map((p) => p.packageTypeCode))
-  if (!packageKind) add(errors, 'noPackageKind', pick((g) => typeof g.packagesCount === 'number' && g.packagesCount > 0), 'Нет вида упаковки (раздел «Упаковка»: один вид, например PK)')
+  const anyPlaces = goods.some((g) => placesOf(g) > 0)
+  if (!packageKind) add(errors, 'noPackageKind', pick((g) => placesOf(g) > 0 || (anyPlaces && isZeroPlaces(g))), 'Нет вида упаковки (раздел «Упаковка»: один вид, например PK)')
+  // 0 мест рядом с товарами с местами — товар в общем месте: КЕДЕН может требовать «частично занятые места» (проверить).
+  if (anyPlaces) add(warnings, 'sharedPlace', pick((g) => isZeroPlaces(g)), 'Товар без своих мест (в общем месте с другими)')
   add(warnings, 'codeNot10', pick((g) => { const n = digits(g.tnvedCode).length; return n >= 6 && n < 10 }), 'Код ТН ВЭД короче 10 знаков')
   // Количество уходит в столбец «в доп. единице» (код единицы КЕДЕН ставит сам, столбец убран 26.11 — не возвращаем).
   // Аудит 30.11: единица товара явно не та, что доп. единица кода, или не определена — предупреждение, а не ошибка.

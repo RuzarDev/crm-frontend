@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dataToDraft, draftToData, missingLabel, missingSection, missingTarget, singleGoodsCurrency, TD_SECTIONS } from '../tdModel'
+import { dataToDraft, draftToData, missingLabel, missingSection, missingTarget, singleGoodsCurrency, distributePlacesByWeight, TD_SECTIONS } from '../tdModel'
 import { fullData, manyGoods } from './tdFixture'
 
 describe('tdModel: dataToDraft / draftToData', () => {
@@ -88,5 +88,23 @@ describe('tdModel: валюта документа из товаров', () => {
     expect(singleGoodsCurrency([{ currency: 'USD' }, { currency: 'EUR' }] as never)).toBeNull()
     expect(singleGoodsCurrency([{ currency: '' }] as never)).toBeNull()
     expect(singleGoodsCurrency([])).toBeNull()
+  })
+})
+
+describe('tdModel: места по весу', () => {
+  const g = (w: number | null) => ({ grossWeightKg: w }) as never
+  it('1 место на 3 товара — самому тяжёлому, остальным 0', () => {
+    expect(distributePlacesByWeight([g(50), g(300), g(150)], 1)).toEqual([0, 1, 0])
+  })
+  it('сумма ровно равна местам партии, доли по весу', () => {
+    const r = distributePlacesByWeight([g(100), g(100), g(200)], 5)!
+    expect(r.reduce((a, b) => a + b, 0)).toBe(5)
+    expect(r).toEqual([1, 1, 3])
+  })
+  it('без веса — всё первому; нет мест или товаров — null', () => {
+    expect(distributePlacesByWeight([g(null), g(0)], 2)).toEqual([2, 0])
+    expect(distributePlacesByWeight([g(1)], 0)).toBeNull()
+    expect(distributePlacesByWeight([], 3)).toBeNull()
+    expect(distributePlacesByWeight([g(1)], 1.5)).toBeNull()
   })
 })

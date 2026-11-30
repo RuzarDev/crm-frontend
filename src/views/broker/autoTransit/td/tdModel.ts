@@ -334,3 +334,21 @@ export function singleGoodsCurrency(goods: readonly ReestrGoodsItemInput[]): str
   const set = new Set(goods.map((g) => (g.currency ?? '').trim().toUpperCase()).filter(Boolean))
   return set.size === 1 ? [...set][0] : null
 }
+
+/**
+ * Места партии по товарам пропорционально брутто (решение владельца 30.11: несколько товаров на одной паллете — места
+ * делятся по весу, остальным 0). Метод наибольших остатков: сумма ровно total, тяжёлые первыми. Нет товаров или total ≤ 0 —
+ * null; веса нет ни у одного — все места первому товару.
+ */
+export function distributePlacesByWeight(goods: readonly ReestrGoodsItemInput[], total: number): number[] | null {
+  if (!goods.length || !(total > 0) || !Number.isInteger(total)) return null
+  const w = goods.map((g) => (typeof g.grossWeightKg === 'number' && g.grossWeightKg > 0 ? g.grossWeightKg : 0))
+  const sum = w.reduce((a, b) => a + b, 0)
+  if (!sum) return goods.map((_, i) => (i === 0 ? total : 0))
+  const exact = w.map((x) => (x / sum) * total)
+  const out = exact.map(Math.floor)
+  let left = total - out.reduce((a, b) => a + b, 0)
+  const order = exact.map((x, i) => ({ i, r: x - Math.floor(x), w: w[i]! })).sort((a, b) => b.r - a.r || b.w - a.w || a.i - b.i)
+  for (const o of order) { if (left <= 0) break; out[o.i]! += 1; left-- }
+  return out
+}

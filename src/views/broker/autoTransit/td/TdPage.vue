@@ -35,7 +35,7 @@ import { conflictKey, documentsMismatch, wouldReplaceGoods, type DocCheckRow, ty
 import TdNav from './TdNav.vue'
 import TdSectionMain from './TdSectionMain.vue'
 import TdSectionVehicles from './TdSectionVehicles.vue'
-import { TD_SECTIONS, copyWouldReplace, dataToDraft, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, type TdSectionKey, type TotalsRow } from './tdModel'
+import { TD_SECTIONS, copyWouldReplace, dataToDraft, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
 
 // ТД партии «Авто-транзита» — /auto-transit/:id/parties/:partyId/td (очередь 2а, спека 2026-11-17). Разделы — те же,
@@ -81,9 +81,15 @@ const totalsLines = computed(() => totals.value.map((r) => {
   const f = (n: number) => formatNumberIn(locale.value, n, digits)
   return {
     key: r.key, label: t(`${T}.totals.${r.key}`), goods: f(r.goods), party: f(r.party), diff: `${r.diff > 0 ? '+' : '−'}${f(Math.abs(r.diff))}`,
-    partyMissing: !!r.partyMissing,
+    partyMissing: !!r.partyMissing, partyPlaces: r.key === 'places' && !r.partyMissing ? r.party : null,
   }
 }))
+// «Распределить места по весу» (решение владельца 30.11): места партии делятся между товарами по брутто, остальным 0.
+const distributePlaces = (total: number) => {
+  const plan = distributePlacesByWeight(draft.goods, total)
+  if (!plan) return
+  draft.goods.forEach((g, i) => { g.packagesCount = plan[i]! })
+}
 
 const truckPath = computed(() => `/auto-transit/${encodeURIComponent(truckId.value)}`)
 const truck = computed(() => response.value?.truck ?? null)
@@ -463,6 +469,13 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
               {{ t(`${T}.totals.line`, { goods: l.goods, party: l.party }) }}
               <span class="font-semibold tabular-nums">({{ l.diff }})</span>
             </template>
+            <ZButton
+              v-if="!readOnly && l.partyPlaces && Number.isInteger(l.partyPlaces) && l.partyPlaces > 0"
+              size="sm"
+              class="ml-2 max-sm:mt-1 max-sm:ml-0 max-sm:h-11 max-sm:w-full"
+              data-td-distribute-places
+              @click="distributePlaces(l.partyPlaces)"
+            >{{ t(`${T}.totals.distribute`, { n: l.partyPlaces }) }}</ZButton>
           </li>
         </ul>
         <p class="m-0 text-xs">{{ t(`${T}.totals.hint`) }}</p>

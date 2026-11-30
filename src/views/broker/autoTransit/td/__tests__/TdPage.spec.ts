@@ -425,6 +425,21 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
     expect(text(row.text())).toBe('Места: товары 10, в партии не указано')
   })
 
+  it('места: 3 товара на одной паллете — «Распределить 1 мест по весу» даёт 1/0/0 по брутто, плашка уходит', async () => {
+    const g0 = fullData().goods[0]!
+    const data = fullData({ goods: [
+      { ...g0, packagesCount: 1, grossWeightKg: 50, customsValue: 100 },
+      { ...g0, packagesCount: 1, grossWeightKg: 300, customsValue: 100 },
+      { ...g0, packagesCount: 1, grossWeightKg: 150, customsValue: 100 },
+    ] })
+    await open(response({ data, totalsCheck: { places: { goods: 3, party: 1 }, grossKg: { goods: 500, party: 500 }, value: { goods: 300, party: 300 } } }))
+    const btn = w.get('[data-td-distribute-places]')
+    expect(text(btn.text())).toBe('Распределить 1 мест по весу')
+    await btn.trigger('click')
+    await settle()
+    expect(w.find('[data-td-totals-row="places"]').exists()).toBe(false)
+  })
+
   it('копия: виден получатель источника', async () => {
     api.listCopySources.mockResolvedValue([
       { partyId: 'old1', truckId: 't0', truckPlate: '777AAA02', tdNumber: '', updatedAtUtc: null, goodsCount: 1, matchedBy: ['destinationOffice'], recipientName: 'ТОО «Чужой»' },
