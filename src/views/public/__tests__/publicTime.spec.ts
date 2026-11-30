@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickLocale, relativeTime } from '../publicTime'
+import { almatyDate, pickLocale, relativeTime } from '../publicTime'
 
 const t = (key: string, p?: Record<string, unknown>) => `${key.split('.').pop()}${p?.n != null ? `:${p.n}` : ''}`
 const now = new Date('2026-11-16T12:00:00Z')
@@ -32,5 +32,17 @@ describe('pickLocale', () => {
     expect(pickLocale(null, ['kk-KZ'])).toBe('kk')
     expect(pickLocale(null, ['de'])).toBe('ru')
     expect(pickLocale('xx', undefined)).toBe('ru')
+  })
+})
+
+describe('almatyDate (аудит 30.11)', () => {
+  it('дата по Алматы, а не по UTC: вечер UTC — уже следующий день', () => {
+    expect(almatyDate('2026-12-25T10:00:00Z')).toBe('25.12.2026')
+    expect(almatyDate('2026-12-25T20:00:00Z')).toBe('26.12.2026')
+    expect(almatyDate('2026-12-31T19:30:00Z')).toBe('01.01.2027')
+  })
+  it('не дата — пусто', () => {
+    expect(almatyDate(null)).toBe('')
+    expect(almatyDate('нет')).toBe('')
   })
 })
