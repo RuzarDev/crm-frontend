@@ -29,3 +29,15 @@ export function relativeTime(iso: string, now: Date, t: Tr, locale: AppLocale): 
   if (hours < 24) return t('broker.autoTransit.public.time.hourAgo', { n: hours })
   return new Intl.DateTimeFormat(INTL[locale] ?? 'ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(then))
 }
+
+/**
+ * Дата ДД.ММ.ГГГГ по времени Алматы (Asia/Almaty) — срок ссылки и прочие сроки сервера в UTC (аудит 30.11: по дате UTC
+ * ссылка, истекающая вечером по Алматы, показывалась днём раньше). Не дата — пусто.
+ */
+export function almatyDate(iso: string | null | undefined): string {
+  const d = new Date(iso ?? '')
+  if (!iso || Number.isNaN(d.getTime())) return ''
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Almaty', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(d)
+  const get = (type: string) => parts.find((x) => x.type === type)?.value ?? ''
+  return `${get('day')}.${get('month')}.${get('year')}`
+}

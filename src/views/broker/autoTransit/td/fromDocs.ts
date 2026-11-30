@@ -67,7 +67,7 @@ const isHead = (v: AutoVehicle) => v.role !== 'trailer'
  * Черновик и машины с данными из документов. Исходные не меняются. Нераспознанный раздел (null / нет) — без изменений.
  * Стороны — по роли: нет такой — добавляется; есть и это та же организация (sameOrganization) — заполняются её пустые поля;
  * другая организация — форма не трогается, сторона документа уходит в partyClashes (плашка «Проверьте»).
- * Гр. 44 — строка того же кода без номера (строки шаблона) или с тем же номером заполняется, иначе добавляется новая.
+ * Гр. 44 — строка того же кода с тем же номером, иначе без номера (строка шаблона) заполняется, иначе добавляется новая.
  * Машины (аудит 30.11): пусто — список из документов; иначе строка ищется по госномеру (без пробелов, «/» и регистра),
  * затем по роли; головная из документов (грузовик или тягач) совпадает с любой головной формы, прицеп — с прицепом.
  * Совпала — дозаполняются пустые поля (тип — только при той же роли), новой строки нет. Недостающая добавляется
@@ -107,8 +107,9 @@ export function mergeFromDocuments(
   // Гр. 44
   for (const d of src.doc44 as ReestrDoc44ItemInput[]) {
     const code = d.docTypeCode
-    const row = out.doc44.find((x) => x.docTypeCode === code && blank(x.docNumber))
-      ?? out.doc44.find((x) => x.docTypeCode === code && !blank(d.docNumber) && x.docNumber?.trim() === d.docNumber?.trim())
+    // Сначала строка с тем же номером (аудит 30.11: иначе заполнялась пустая строка шаблона и выходил дубль), затем пустая.
+    const row = out.doc44.find((x) => x.docTypeCode === code && !blank(d.docNumber) && x.docNumber?.trim() === d.docNumber?.trim())
+      ?? out.doc44.find((x) => x.docTypeCode === code && blank(x.docNumber))
     if (row) fillBlank(row, d, DOC_FIELDS)
     else out.doc44.push(d)
   }
@@ -181,7 +182,7 @@ export function documentsMismatch(check: DocumentsCheck | null | undefined): Doc
 
 // ---- Ошибки и подписи ----
 
-export type FromDocsErrorKey = 'busy' | 'tooLarge' | 'service' | 'notFound' | 'invalid' | 'network'
+export type FromDocsErrorKey = 'busy' | 'tooLarge' | 'service' | 'notFound' | 'invalid' | 'network' | 'closedSubmitted' | 'closedArchived' | 'partyDeleted'
 export interface FromDocsError { key: FromDocsErrorKey; params: Record<string, unknown>; text?: string; warnings?: string[] }
 
 /** Ответ сервера → ключ broker.autoTransit.td.fromDocs.error.* (тексты на языке страницы; у 400 — ещё текст сервера). */
@@ -193,6 +194,12 @@ export function fromDocsError(e: unknown): FromDocsError {
     case 503: return { key: 'busy', params: num(d.retryAfterMin) != null ? { min: d.retryAfterMin } : {} }
     case 413: return { key: 'tooLarge', params: num(d.limitMb) != null ? { mb: d.limitMb } : {} }
     case 404: return { key: 'notFound', params: {} }
+    // Аудит 30.11: после «ТД подана», в архиве и при удалённой партии распознавание закрыто — свой текст.
+    case 409: {
+      const code = typeof d.code === 'string' ? d.code : ''
+      const key = code === 'submitted' ? 'closedSubmitted' : code === 'archived' ? 'closedArchived' : code === 'party_deleted' ? 'partyDeleted' : 'service'
+      return { key, params: {} }
+    }
     case 400: {
       const text = typeof d.error === 'string' && d.error.trim() ? d.error : undefined
       const warnings = Array.isArray(d.warnings) ? d.warnings.filter((x): x is string => typeof x === 'string') : []

@@ -30,26 +30,27 @@ export interface KedenRefs {
 /**
  * Столбцы по порядку (живая проверка в КЕДЕН 26.11): КЕДЕН заголовков не распознаёт — у каждого столбца брокер выбирает
  * «тип» вручную (есть галочка «Сохранить схему граф для импорта»); первая строка считается товаром, поэтому в данных
- * заголовков нет. name — наше название (лист «Схема», окно), kedenType — тип столбца в КЕДЕН.
+ * заголовков нет. key — ключ подписи в окне (kedenGoods.column.*), name — наше название по-русски (лист «Схема»),
+ * kedenType — тип столбца в КЕДЕН (буквально как в КЕДЕН, не переводится: брокер выбирает его там).
  */
 export const KEDEN_GOODS_COLUMNS = [
-  { name: 'Код ТН ВЭД', kedenType: '*Код ТН ВЭД' },
-  { name: 'Описание товара', kedenType: '*Коммерческое описание товара' },
-  { name: 'Страна происхождения', kedenType: 'Страна происхождения' },
-  { name: 'Стоимость', kedenType: '*Стоимость товара' },
-  { name: 'Валюта', kedenType: '*Валюта' },
-  { name: 'Масса брутто, кг', kedenType: '*Вес брутто, кг' },
-  { name: 'Масса нетто, кг', kedenType: 'Вес нетто, кг' },
-  { name: 'Количество в доп. ед.', kedenType: '*Количество товара с указанием дополнительной ед.изм.' },
-  { name: 'Вид информации об упаковке (всегда 0)', kedenType: '*Вид информации об упаковке' },
-  { name: 'Количество грузовых мест', kedenType: '*Количество грузовых мест' },
-  { name: 'Наличие упаковки (1/0)', kedenType: '*Информация об упаковке' },
-  { name: 'Вид упаковки', kedenType: '*Вид упаковки' },
-  { name: 'Количество упаковок', kedenType: '*Количество упаковок' },
-  { name: 'Описание грузового места', kedenType: 'Описание грузового места' },
-  { name: 'Номер контейнера', kedenType: 'Контейнеры → Номер' },
+  { key: 'code', name: 'Код ТН ВЭД', kedenType: '*Код ТН ВЭД' },
+  { key: 'description', name: 'Описание товара', kedenType: '*Коммерческое описание товара' },
+  { key: 'country', name: 'Страна происхождения', kedenType: 'Страна происхождения' },
+  { key: 'value', name: 'Стоимость', kedenType: '*Стоимость товара' },
+  { key: 'currency', name: 'Валюта', kedenType: '*Валюта' },
+  { key: 'gross', name: 'Масса брутто, кг', kedenType: '*Вес брутто, кг' },
+  { key: 'net', name: 'Масса нетто, кг', kedenType: 'Вес нетто, кг' },
+  { key: 'quantity', name: 'Количество в доп. ед.', kedenType: '*Количество товара с указанием дополнительной ед.изм.' },
+  { key: 'packInfoKind', name: 'Вид информации об упаковке (всегда 0)', kedenType: '*Вид информации об упаковке' },
+  { key: 'places', name: 'Количество грузовых мест', kedenType: '*Количество грузовых мест' },
+  { key: 'packed', name: 'Наличие упаковки (1/0)', kedenType: '*Информация об упаковке' },
+  { key: 'packageKind', name: 'Вид упаковки', kedenType: '*Вид упаковки' },
+  { key: 'packagesCount', name: 'Количество упаковок', kedenType: '*Количество упаковок' },
+  { key: 'placeDescription', name: 'Описание грузового места', kedenType: 'Описание грузового места' },
+  { key: 'container', name: 'Номер контейнера', kedenType: 'Контейнеры → Номер' },
 ] as const
-/** Подписи столбцов (для листа «Схема» и окна); в данные TSV и листа «Товары» не попадают. */
+/** Подписи столбцов по-русски (лист «Схема»; в окне — по ключу на языке интерфейса); в данные TSV и листа «Товары» не попадают. */
 export const KEDEN_GOODS_HEADER: string[] = KEDEN_GOODS_COLUMNS.map((c) => c.name)
 
 /** КЕДЕН импортирует не больше 1000 строк за раз. */
@@ -116,7 +117,7 @@ export function kedenGoodsRows(draft: KedenGoodsSource, refs: KedenRefs = {}): K
   return { header: [...KEDEN_GOODS_HEADER], rows }
 }
 
-export type KedenIssueKind = 'noQuantity' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
+export type KedenIssueKind = 'noQuantity' | 'noPlaces' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
   | 'unitMismatch' | 'unitUnknown' | 'countryNotIso' | 'sharedPlace'
 /**
  * Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски;
@@ -151,6 +152,10 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
   // «Упаковки», когда там один вид. Нет или разные — ошибка с подсказкой заполнить «Упаковку».
   const packageKind = single((draft.packages ?? []).map((p) => p.packageTypeCode))
   const anyPlaces = goods.some((g) => placesOf(g) > 0)
+  // «*Количество грузовых мест» обязателен (аудит 30.11): пусто — ошибка; 0 допустим только рядом с товарами с местами
+  // (общее место, решение владельца 30.11). Мест нет ни у одного товара — ошибка у всех.
+  add(errors, 'noPlaces', pick((g) => !anyPlaces || !(typeof g.packagesCount === 'number' && Number.isFinite(g.packagesCount))),
+    'Нет количества грузовых мест')
   if (!packageKind) add(errors, 'noPackageKind', pick((g) => placesOf(g) > 0 || (anyPlaces && isZeroPlaces(g))), 'Нет вида упаковки (раздел «Упаковка»: один вид, например PK)')
   // 0 мест рядом с товарами с местами — товар в общем месте: КЕДЕН может требовать «частично занятые места» (проверить).
   if (anyPlaces) add(warnings, 'sharedPlace', pick((g) => isZeroPlaces(g)), 'Товар без своих мест (в общем месте с другими)')

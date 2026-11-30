@@ -183,3 +183,18 @@ describe('места: товары в общем месте (решение вл
     expect(r.errors.find((x) => x.key === 'noPackageKind')?.numbers).toEqual([1, 2])
   })
 })
+
+describe('места: обязательный столбец (аудит 30.11)', () => {
+  it('пустые места (null) — ошибка noPlaces только у этого товара', () => {
+    const r = kedenGoodsCheck(src([full({ packagesCount: 2 }), full({ packagesCount: null }), full({ packagesCount: 0 })]))
+    expect(r.errors.find((x) => x.key === 'noPlaces')?.numbers).toEqual([2])
+  })
+  it('мест нет ни у одного товара — ошибка у всех', () => {
+    const r = kedenGoodsCheck(src([full({ packagesCount: 0 }), full({ packagesCount: null })]))
+    expect(r.errors.find((x) => x.key === 'noPlaces')?.numbers).toEqual([1, 2])
+  })
+  it('0 мест рядом с товаром с местами — не ошибка', () => {
+    const r = kedenGoodsCheck(src([full({ packagesCount: 1 }), full({ packagesCount: 0 })]))
+    expect(r.errors.find((x) => x.key === 'noPlaces')).toBeUndefined()
+  })
+})

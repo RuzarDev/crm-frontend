@@ -65,15 +65,22 @@ function findPackingHeader(rows: unknown[][]): PackingTable | null {
   return best?.table ?? null
 }
 
+/**
+ * Число из текстовой ячейки — по общему правилу сервера (ParseNumberText, Zircon AI): пробелы и апостроф — разряды; есть и
+ * запятая, и точка — десятичный тот, что правее; одна запятая — десятичная («1,250» = 1,25, как у декларантов КЗ/РФ: по
+ * одной ячейке разряды от дроби не отличить); несколько запятых или несколько точек — разряды («1.602.700»); одна точка —
+ * десятичная. Числовые ячейки Excel берутся как есть.
+ */
 const toNum = (v: unknown): number | null => {
   if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : null
   if (v == null) return null
-  let s = String(v).replace(/[\s ]/g, '')
+  let s = String(v).replace(/[\s ']/g, '')
   if (!s) return null
   const comma = s.lastIndexOf(',')
   const dot = s.lastIndexOf('.')
   if (comma >= 0 && dot >= 0) s = comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
   else if (comma >= 0) s = s.indexOf(',') !== comma ? s.replace(/,/g, '') : s.replace(',', '.')
+  else if (dot >= 0 && s.indexOf('.') !== dot) s = s.replace(/\./g, '')
   const n = parseFloat(s.replace(/[^0-9.+-]/g, ''))
   return Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 : null
 }
