@@ -35,7 +35,7 @@ import { conflictKey, documentsMismatch, wouldReplaceGoods, type DocCheckRow, ty
 import TdNav from './TdNav.vue'
 import TdSectionMain from './TdSectionMain.vue'
 import TdSectionVehicles from './TdSectionVehicles.vue'
-import { TD_SECTIONS, copyWouldReplace, dataToDraft, missingLabel, missingSection, missingTarget, parseMissingKey, type TdSectionKey, type TotalsRow } from './tdModel'
+import { TD_SECTIONS, copyWouldReplace, dataToDraft, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
 
 // ТД партии «Авто-транзита» — /auto-transit/:id/parties/:partyId/td (очередь 2а, спека 2026-11-17). Разделы — те же,
@@ -134,6 +134,13 @@ function labelOf(m: DeclarationMissing): string {
 
 const containersOpen = ref(false)
 watch(() => draft.containers.length, (n) => { if (n) containersOpen.value = true }, { immediate: true })
+// «Валюта документа» пустая, а у товаров одна валюта — подставить (из документов, Excel или вручную, 30.11.2026). Только при
+// несохранённых правках: открытие сохранённой ПИ черновик не меняет.
+watch(() => draft.goods.map((g) => g.currency ?? '').join('|'), () => {
+  if (readOnly.value || !dirty.value || draft.transit.docCurrencyCode) return
+  const cur = singleGoodsCurrency(draft.goods)
+  if (cur) draft.transit.docCurrencyCode = cur
+})
 
 /**
  * Карточка товара с номером index (с 0, как в ключе сервера): свёрнутую разворачиваем её же кнопкой (SectionGoods держит
@@ -414,7 +421,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
             variant="primary"
             :loading="saving"
             :disabled="busy"
-            class="max-sm:h-11 max-sm:w-full"
+            :class="['max-sm:h-11 max-sm:w-full', showSaveBar && 'max-sm:hidden']"
             data-td-save
             @click="onSave"
           >{{ t(`${T}.save`) }}</ZButton>

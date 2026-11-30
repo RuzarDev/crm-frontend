@@ -169,7 +169,9 @@ describe('TruckPage: ПИ партии', () => {
   })
 
   it('ревью M1: ошибки сервера — общий ключ над списком и ключи строк под полями; больше 100 не добавить', async () => {
-    await mountWith(card({ currentStage: 1, can: DECL, parties: [party('p1', 1, { additionalInvoices: [{ number: 'A', date: null }] })] }))
+    // 99 инвойсов сразу: до лимита — один клик (раньше 99 кликов, ~1,5 с — под нагрузкой тест выходил за 5 с).
+    const invoices = Array.from({ length: 99 }, (_, i) => ({ number: i ? `A${i}` : 'A', date: null }))
+    await mountWith(card({ currentStage: 1, can: DECL, parties: [party('p1', 1, { additionalInvoices: invoices })] }))
     await w.get('[data-party-edit]').trigger('click')
     await flushPromises()
     setInput('[data-party-extra-invoice="0"]', 'A2')

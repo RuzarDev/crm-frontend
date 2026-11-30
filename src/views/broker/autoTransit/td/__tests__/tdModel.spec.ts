@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dataToDraft, draftToData, missingLabel, missingSection, missingTarget, TD_SECTIONS } from '../tdModel'
+import { dataToDraft, draftToData, missingLabel, missingSection, missingTarget, singleGoodsCurrency, TD_SECTIONS } from '../tdModel'
 import { fullData, manyGoods } from './tdFixture'
 
 describe('tdModel: dataToDraft / draftToData', () => {
@@ -79,5 +79,14 @@ describe('tdModel: незаполненное', () => {
 
   it('порядок разделов страницы ТД — без «Строки реестра», контейнеры отдельно', () => {
     expect(TD_SECTIONS).toEqual(['main', 'organizations', 'carriers', 'vehicles', 'seals', 'goods', 'doc44', 'packaging', 'preceding', 'guarantees', 'misc'])
+  })
+})
+
+describe('tdModel: валюта документа из товаров', () => {
+  it('одна валюта у всех товаров с валютой — она; разные или ни одной — null', () => {
+    expect(singleGoodsCurrency([{ currency: 'cny' }, { currency: null }, { currency: 'CNY ' }] as never)).toBe('CNY')
+    expect(singleGoodsCurrency([{ currency: 'USD' }, { currency: 'EUR' }] as never)).toBeNull()
+    expect(singleGoodsCurrency([{ currency: '' }] as never)).toBeNull()
+    expect(singleGoodsCurrency([])).toBeNull()
   })
 })
