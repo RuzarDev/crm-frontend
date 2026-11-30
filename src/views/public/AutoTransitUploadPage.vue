@@ -13,8 +13,8 @@ import { message } from '@/ui/message'
 import UploadButtons from '@/views/broker/autoTransit/truck/UploadButtons.vue'
 import UploadQueueList from '@/views/broker/autoTransit/new/UploadQueueList.vue'
 import { useUploadQueue, type QueueFailure } from '@/views/broker/autoTransit/new/useUploadQueue'
-import { dateText, ddmm, hhmm } from '@/views/broker/autoTransit/truck/truckView'
-import { pickLocale } from './publicTime'
+import { ddmm, hhmm } from '@/views/broker/autoTransit/truck/truckView'
+import { almatyDate, pickLocale } from './publicTime'
 
 // Ссылка загрузки «Авто-транзита» (/u/:token, очередь 3, спека 2026-11-25, 5.1): клиент присылает документы груза
 // (uploadCargo — CMR, инвойс, упаковочный), водитель или перевозчик — документы машины (uploadVehicle — паспорт,
@@ -131,7 +131,7 @@ const meta = computed(() => {
   const who = v.purpose === 'uploadCargo'
     ? [v.partyNumber != null ? tx('party', { n: v.partyNumber }) : '', v.recipientName?.trim() ?? ''].filter(Boolean).join(' · ')
     : tx('vehicleDocs')
-  return [who, tx('expires', { date: dateText(v.expiresAtUtc) })].filter(Boolean).join(' · ')
+  return [who, tx('expires', { date: almatyDate(v.expiresAtUtc) })].filter(Boolean).join(' · ')
 })
 const title = computed(() => (view.value ? tx(view.value.purpose === 'uploadCargo' ? 'titleCargo' : 'titleVehicle', { plate: view.value.truckPlate }) : ''))
 
@@ -229,6 +229,7 @@ const STATE_CLASS: Record<KindState, string> = {
           </fieldset>
           <p v-if="selectedLabel" class="m-0 mt-1 text-sm text-ink-2" data-upload-selected>{{ tx('selected', { kind: selectedLabel }) }}</p>
           <UploadButtons :disabled="!kind" :size-check-off="true" @files="onFiles" />
+          <p class="m-0 text-xs text-ink-3" data-upload-notice>{{ tx('privacyNotice') }}</p>
           <UploadQueueList :items="queue.items.value" can-remove @retry="queue.retry($event)" @remove="queue.remove($event)" />
           <ZButton v-if="retryable > 1 && !queue.running.value" size="sm" class="self-start max-sm:h-11" data-upload-retry-all @click="queue.retryAll()">
             {{ t('broker.autoTransit.upload.retryAll', { n: retryable }) }}

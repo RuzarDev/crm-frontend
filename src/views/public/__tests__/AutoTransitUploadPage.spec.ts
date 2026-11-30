@@ -69,6 +69,16 @@ describe('AutoTransitUploadPage', () => {
     expect((w.get('[data-kind="invoice"] input').element as HTMLInputElement).checked).toBe(true)
   })
 
+  it('срок ссылки — по дате Алматы; у загрузки — уведомление, кто получает файлы (аудит 30.11)', async () => {
+    api.publicUploadGet.mockResolvedValue(CARGO({ expiresAtUtc: '2026-12-25T20:00:00Z' }))
+    await mount()
+    expect(text(w.get('[data-upload-meta]').text())).toContain('26.12.2026')
+    const notice = text(w.get('[data-upload-notice]').text())
+    expect(notice).toContain('таможенный представитель')
+    expect(notice).toContain('таможенного оформления')
+    expect(notice).toContain('в Казахстане')
+  })
+
   it('подпись вида — по коду на языке страницы, серверная — запасная', async () => {
     api.publicUploadGet.mockResolvedValue(CARGO({
       purpose: 'uploadVehicle', partyNumber: null, recipientName: null,

@@ -1354,6 +1354,7 @@ export default {
         party: 'Consignment {n}',
         vehicleDocs: 'For the driver or carrier',
         expires: 'link valid until {date}',
+        privacyNotice: 'Files are received by the customs representative for customs clearance of the cargo. They are stored on servers in Kazakhstan.',
         kindsTitle: 'What to upload',
         kindsHint: 'Choose which document you are uploading, then take a photo or pick a file. Several pages are fine.',
         selected: 'Uploading: {kind}',
