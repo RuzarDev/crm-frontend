@@ -33,9 +33,11 @@ type PackingField = 'description' | 'places' | 'quantity' | 'net' | 'gross' | 'c
 function packingField(raw: unknown): PackingField | null {
   const n = normalizeHeader(raw)
   if (!n) return null
-  if (/^(gkgs?|gw|grossweight(kg)?|gross|брутто\S*|毛重|ttlgw)$/.test(n) || /grossw|брутто|毛重|gkgs/.test(n)) return 'gross'
-  if (/^(nkgs?|nw|netweight(kg)?|net|netto|нетто\S*|净重|ttlnw)$/.test(n) || /netw|нетто|净重|nkgs/.test(n)) return 'net'
-  if (/^(pieces|pcs|qty|quantity|pc|колво|количество|кол|数量)$/.test(n) || /pieces|количество|колво|数量/.test(n)) return 'quantity'
+  // С единицами после сокращения: «G.W.(KGS)» → gwkgs, «N.W.(KG)» → nwkg, «QTY (PCS)» → qtypcs (аудит 30.11).
+  if (/^(gkgs?|gw|grossweight(kg)?|gross|брутто\S*|毛重|ttlgw)$/.test(n) || /^(ttl|total)?gw|grossw|брутто|毛重|gkgs/.test(n)) return 'gross'
+  if (/^(nkgs?|nw|netweight(kg)?|net|netto|нетто\S*|净重|ttlnw)$/.test(n) || /^(ttl|total)?nw|netw|нетто|净重|nkgs/.test(n)) return 'net'
+  if (/^(pieces|pcs|qty|quantity|pc|колво|количество|кол|数量)$/.test(n)
+    || (/^qty|^pcs|pieces|quantity|количество|колво|数量/.test(n) && !/ctn|carton|pkg|package|box|мест|件数|箱数/.test(n))) return 'quantity'
   if (/^(ctns?|cartons?|pkgs|packages|boxes|мест|места|件数|箱数)$/.test(n) || /ctns|cartons|грузовыхмест|колвомест|количествомест/.test(n)) return 'places'
   if (/hscode|тнвэд|тнвед|海关编码|^hs$/.test(n)) return 'code'
   if (/^(description|descriptionofgoods|goodsname|наименование\S*|описание\S*|товар|товары|品名|货物名称|name|product)$/.test(n)

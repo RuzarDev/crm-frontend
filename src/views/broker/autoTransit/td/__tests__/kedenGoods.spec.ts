@@ -80,6 +80,32 @@ describe('kedenGoodsXlsx', () => {
 })
 
 describe('kedenGoodsCheck', () => {
+  it('единица количества: не та, что доп. единица кода, или не определена — предупреждение (аудит 30.11)', () => {
+    const dei = new Map([['0101210000', { code: '796', shortName: 'ШТ' }], ['0202000000', null]])
+    const goods = [
+      full(), // 796 = 796 — без замечаний
+      full({ unitCode: null, unit: 'кг' }), // 166 ≠ 796
+      full({ unitCode: null, unit: 'кор' }), // единица не узнана
+      full({ unitCode: null, unit: null, tnvedCode: '0202000000' }), // у кода нет ДЕИ — не сверяем
+    ]
+    const { errors, warnings } = kedenGoodsCheck(src(goods), null, { deiByCode: dei })
+    expect(errors).toEqual([])
+    expect(warnings.find((w) => w.key === 'unitMismatch')).toMatchObject({ numbers: [2], detail: 'кг ≠ ШТ' })
+    expect(warnings.find((w) => w.key === 'unitUnknown')).toMatchObject({ numbers: [3], detail: 'кор' })
+    // Без справочника ДЕИ: с непонятной единицей всё равно предупреждаем, сверку единиц — нет.
+    const bare = kedenGoodsCheck(src(goods)).warnings.map((w) => [w.key, w.numbers])
+    expect(bare).toEqual([['unitUnknown', [3, 4]]])
+  })
+
+  it('страна происхождения: цифровой ОКСМ → ISO-2 по справочнику; не переводится — пусто и предупреждение', () => {
+    const alpha2ByCode = new Map([['156', 'CN'], ['398', 'KZ']])
+    const goods = [full({ countryOfOrigin: '156' }), full({ countryOfOrigin: 'cn' }), full({ countryOfOrigin: '999' }), full({ countryOfOrigin: 'Китай' })]
+    const rows = kedenGoodsRows(src(goods), { alpha2ByCode }).rows.map((r) => r[2])
+    expect(rows).toEqual(['CN', 'CN', '', ''])
+    const w = kedenGoodsCheck(src(goods), null, { alpha2ByCode }).warnings.find((x) => x.key === 'countryNotIso')
+    expect(w).toMatchObject({ numbers: [3, 4], detail: '999, Китай' })
+  })
+
   it('нет товаров — ошибка', () => {
     expect(kedenGoodsCheck(src([])).errors.map((e) => e.key)).toEqual(['noGoods'])
   })

@@ -5,6 +5,7 @@ import type { TotalsCheck } from '@/api/autoTransit'
 import type { ReestrGoodsItemInput } from '@/types/api'
 import type { RecordDraft } from '@/views/broker/transit/record/recordModel'
 import { loadXlsx } from '@/utils/xlsx'
+import { okeiCode, okeiFromText } from '@/views/broker/dt/goods/editor/okei'
 import { totalsMismatch } from './tdModel'
 
 /** Что нужно от формы: товары, места и контейнеры партии. Подходит и RecordDraft, и сохранённая ТД (dataToDraft). */
@@ -13,6 +14,18 @@ export type KedenGoodsSource = Pick<RecordDraft, 'goods' | 'packages' | 'contain
   transit?: { docCurrencyCode?: string | null } | null
 }
 export interface KedenTable { header: string[]; rows: string[][] }
+
+/** Доп. единица кода ТН ВЭД: код ОКЕИ и краткое наименование. */
+export interface KedenDei { code: string; shortName: string | null }
+/**
+ * Справочники для выгрузки (аудит 30.11), окно грузит их само; без них — как раньше, без приведения и сверки.
+ * alpha2ByCode — цифровой ОКСМ («156») → ISO-2 («CN»), справочник стран. deiByCode — 10-значный код → ДЕИ;
+ * null — у кода нет ДЕИ, нет ключа — не проверено.
+ */
+export interface KedenRefs {
+  alpha2ByCode?: ReadonlyMap<string, string>
+  deiByCode?: ReadonlyMap<string, KedenDei | null>
+}
 
 /**
  * Столбцы по порядку (живая проверка в КЕДЕН 26.11): КЕДЕН заголовков не распознаёт — у каждого столбца брокер выбирает
@@ -59,10 +72,25 @@ function single(values: (string | null | undefined)[]): string {
   return set.size === 1 ? [...set][0]! : ''
 }
 
+/**
+ * Страна происхождения для КЕДЕН — ISO-2 (спека 2026-11-26, 4.1): буквы как есть, цифровой ОКСМ — по справочнику стран
+ * (форма хранит цифровой код, Zircon AI и Excel дают и то и другое). Не переводится (нет в справочнике, справочник не
+ * загружен, название вместо кода) — пусто, проверка предупреждает (countryNotIso).
+ */
+export function countryAlpha2(v: string | null | undefined, alpha2ByCode?: ReadonlyMap<string, string>): string {
+  const s = text(v).toUpperCase()
+  if (/^[A-Z]{2}$/.test(s)) return s
+  if (/^\d{1,3}$/.test(s)) return text(alpha2ByCode?.get(s.padStart(3, '0')) ?? alpha2ByCode?.get(s)).toUpperCase()
+  return ''
+}
+
+/** Единица количества товара (ОКЕИ): код единицы, иначе по тексту единицы документа; не узнана — null. */
+const unitOf = (g: ReestrGoodsItemInput): string | null => okeiCode(g.unitCode) || okeiFromText(g.unit)
+
 /** Валюта товара; пусто — валюта ТД (transit.docCurrencyCode); нет и её — пусто. */
 const currencyOf = (g: ReestrGoodsItemInput, draft: KedenGoodsSource): string => text(g.currency) || text(draft.transit?.docCurrencyCode)
 
-export function kedenGoodsRows(draft: KedenGoodsSource): KedenTable {
+export function kedenGoodsRows(draft: KedenGoodsSource, refs: KedenRefs = {}): KedenTable {
   const goods = Array.isArray(draft.goods) ? draft.goods : []
   // Вид упаковки и описание места у товара не хранятся: берём из «Упаковки» партии, когда оно одно; контейнер — тоже один.
   const packageType = single((draft.packages ?? []).map((p) => p.packageTypeCode))
@@ -72,7 +100,7 @@ export function kedenGoodsRows(draft: KedenGoodsSource): KedenTable {
     const places = typeof g.packagesCount === 'number' && Number.isFinite(g.packagesCount) ? g.packagesCount : 0
     const packed = places > 0
     return [
-      digits(g.tnvedCode), text(g.description), text(g.countryOfOrigin), num(g.customsValue), currencyOf(g, draft),
+      digits(g.tnvedCode), text(g.description), countryAlpha2(g.countryOfOrigin, refs.alpha2ByCode), num(g.customsValue), currencyOf(g, draft),
       num(g.grossWeightKg), num(g.netWeightKg), num(g.quantity), '0',
       num(g.packagesCount), packed ? '1' : '0', packed ? packageType : '', packed ? num(g.packagesCount) : '',
       packed ? packageText : '', container,
@@ -82,15 +110,19 @@ export function kedenGoodsRows(draft: KedenGoodsSource): KedenTable {
 }
 
 export type KedenIssueKind = 'noQuantity' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
-/** Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски. */
-export interface KedenIssue { key: KedenIssueKind; text: string; numbers?: number[]; totalsKey?: 'places' | 'grossKg' | 'value' }
+  | 'unitMismatch' | 'unitUnknown' | 'countryNotIso'
+/**
+ * Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски;
+ * detail — пояснение (единицы «кор ≠ ШТ», нераспознанные единицы и страны).
+ */
+export interface KedenIssue { key: KedenIssueKind; text: string; numbers?: number[]; totalsKey?: 'places' | 'grossKg' | 'value'; detail?: string }
 
 const list = (numbers: number[]): string => {
   const shown = numbers.slice(0, 15).join(', ')
   return numbers.length > 15 ? `${shown} … (всего ${numbers.length})` : shown
 }
 
-export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | null): { errors: KedenIssue[]; warnings: KedenIssue[] } {
+export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | null, refs: KedenRefs = {}): { errors: KedenIssue[]; warnings: KedenIssue[] } {
   const goods = Array.isArray(draft.goods) ? draft.goods : []
   const errors: KedenIssue[] = []
   const warnings: KedenIssue[] = []
@@ -113,6 +145,34 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
   const packageKind = single((draft.packages ?? []).map((p) => p.packageTypeCode))
   if (!packageKind) add(errors, 'noPackageKind', pick((g) => typeof g.packagesCount === 'number' && g.packagesCount > 0), 'Нет вида упаковки (раздел «Упаковка»: один вид, например PK)')
   add(warnings, 'codeNot10', pick((g) => { const n = digits(g.tnvedCode).length; return n >= 6 && n < 10 }), 'Код ТН ВЭД короче 10 знаков')
+  // Количество уходит в столбец «в доп. единице» (код единицы КЕДЕН ставит сам, столбец убран 26.11 — не возвращаем).
+  // Аудит 30.11: единица товара явно не та, что доп. единица кода, или не определена — предупреждение, а не ошибка.
+  const withQty = (g: ReestrGoodsItemInput) => typeof g.quantity === 'number' && g.quantity > 0
+  const deiOf = (g: ReestrGoodsItemInput): KedenDei | null | undefined => refs.deiByCode?.get(digits(g.tnvedCode))
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].join(', ')
+  const mismatch = goods.flatMap((g, i) => {
+    const unit = unitOf(g)
+    const dei = deiOf(g)
+    return withQty(g) && unit && dei && unit !== dei.code ? [{ n: i + 1, d: `${text(g.unit) || unit} ≠ ${dei.shortName || dei.code}` }] : []
+  })
+  if (mismatch.length) {
+    const detail = uniq(mismatch.map((m) => m.d))
+    warnings.push({ key: 'unitMismatch', numbers: mismatch.map((m) => m.n), detail,
+      text: `Единица количества не совпадает с доп. единицей кода ТН ВЭД (${detail}) — пересчитайте количество: товары ${list(mismatch.map((m) => m.n))}` })
+  }
+  // Не определена: ни кода единицы, ни узнаваемой единицы документа («кор»), а у кода доп. единица есть или не проверена.
+  const unknown = goods.flatMap((g, i) => (withQty(g) && !unitOf(g) && deiOf(g) !== null ? [i + 1] : []))
+  if (unknown.length) {
+    const detail = uniq(unknown.map((n) => text(goods[n - 1]!.unit)))
+    warnings.push({ key: 'unitUnknown', numbers: unknown, detail,
+      text: `Единица количества не определена${detail ? ` (${detail})` : ''} — проверьте, что количество указано в доп. единице кода: товары ${list(unknown)}` })
+  }
+  const noIso = goods.flatMap((g, i) => (!blank(g.countryOfOrigin) && !countryAlpha2(g.countryOfOrigin, refs.alpha2ByCode) ? [i + 1] : []))
+  if (noIso.length) {
+    const detail = uniq(noIso.map((n) => text(goods[n - 1]!.countryOfOrigin)))
+    warnings.push({ key: 'countryNotIso', numbers: noIso, detail,
+      text: `Страна происхождения не переведена в буквенный код (${detail}) и в таблицу не попадёт: товары ${list(noIso)}` })
+  }
   for (const r of totalsMismatch(totals, goods)) {
     const label = r.key === 'places' ? 'мест' : r.key === 'grossKg' ? 'брутто, кг' : 'стоимость'
     warnings.push({ key: 'totals', totalsKey: r.key, text: `Итоги товаров не сходятся с партией (${label}): по товарам ${r.goods}, в партии ${r.party}` })
