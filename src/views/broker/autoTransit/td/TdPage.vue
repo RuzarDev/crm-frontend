@@ -132,6 +132,10 @@ function labelOf(m: DeclarationMissing): string {
     const f = `${T}.missing.vehicleField.${String(params.field ?? '')}`
     return t(`${T}.missing.vehicleItem`, { n: params.n as number, field: te(f) ? t(f) : String(params.field ?? '') })
   }
+  if (key === 'doc44Item') {
+    const f = `${T}.missing.doc44Field.${String(params.field ?? '')}`
+    return t(`${T}.missing.doc44Item`, { n: params.n as number, field: te(f) ? t(f) : String(params.field ?? '') })
+  }
   const k = `${T}.missing.keys.${key}`
   if (te(k)) return t(k)
   // Сервер прислал ключ, которого фронт не знает: раздел и ключ как есть.

@@ -125,7 +125,11 @@ const onOk = async () => {
   if (Object.keys(local).length) { errors.value = local; return }
   const fields = (props.party ? diffPatch(initial, draft) : diffPatch(fromParty(null), draft)) as PartyFields
   const nextInvoices = normInvoices(invoices.value)
-  if (JSON.stringify(nextInvoices) !== JSON.stringify(normInvoices(props.party ? initialInvoices : []))) fields.additionalInvoices = nextInvoices
+  if (JSON.stringify(nextInvoices) !== JSON.stringify(normInvoices(props.party ? initialInvoices : []))) {
+    fields.additionalInvoices = nextInvoices
+    // Правка другого сотрудника не затирается (аудит 30.11): сервер сверяет со списком, который видели при открытии.
+    if (props.party) fields.additionalInvoicesBefore = normInvoices(initialInvoices)
+  }
   if (props.party && !Object.keys(fields).length) { emit('update:open', false); return }
   saving.value = true
   try {

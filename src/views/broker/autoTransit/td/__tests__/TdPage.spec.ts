@@ -403,6 +403,14 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
     spy.mockRestore()
   })
 
+  it('аудит 30.11: «Не заполнено» — строка CMR, номер документа гр. 44 и валюта товара подписаны', async () => {
+    await open(response({ missing: [
+      { key: 'doc44.cmr', section: 'doc44' }, { key: 'doc44[1].docNumber', section: 'doc44' }, { key: 'goods[0].currency', section: 'goods' },
+    ] }))
+    expect(w.findAll('[data-td-missing-item]').map((i) => text(i.text())))
+      .toEqual(['Гр. 44: строка CMR (02015)', 'Гр. 44, строка 2: номер документа', 'Товар 1: валюта'])
+  })
+
   it('«Не заполнено» водителя ведёт к полю водителя', async () => {
     await open(response({ missing: [{ key: 'driver.fullName', section: 'vehicles' }, { key: 'vehicles[0].countryCode', section: 'vehicles' }] }))
     const items = w.findAll('[data-td-missing-item]')

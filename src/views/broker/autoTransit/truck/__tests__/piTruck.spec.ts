@@ -148,7 +148,7 @@ describe('TruckPage: ПИ партии', () => {
     api.updateParty.mockResolvedValue(card())
     okIn('[data-party-modal]', 'Сохранить').click()
     await flushPromises()
-    expect(api.updateParty).toHaveBeenCalledWith('t1', 'p1', { shortNumber: 'K-1', additionalInvoices: [{ number: 'INV-2', date: null }] })
+    expect(api.updateParty).toHaveBeenCalledWith('t1', 'p1', { shortNumber: 'K-1', additionalInvoices: [{ number: 'INV-2', date: null }], additionalInvoicesBefore: [] })
   })
 
   it('карточка партии: дата краткого номера стоит после номера', async () => {

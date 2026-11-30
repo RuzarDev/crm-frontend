@@ -170,6 +170,9 @@ describe('fromDocs: выбор файлов и ошибки', () => {
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 503, data: { title: 'AiExtraction.Busy', retryAfterMin: 3 } } })))
       .toEqual({ key: 'busy', params: { min: 3 } })
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 413, data: { limitMb: 60 } } }))).toEqual({ key: 'tooLarge', params: { mb: 60 } })
+    // Аудит 30.11: 409 — свой текст по коду.
+    const c = (code: string) => fromDocsError(Object.assign(new Error(), { response: { status: 409, data: { code } } })).key
+    expect([c('submitted'), c('archived'), c('party_deleted'), c('other')]).toEqual(['closedSubmitted', 'closedArchived', 'partyDeleted', 'service'])
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 502, data: {} } }))).toEqual({ key: 'service', params: {} })
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 404, data: '' } }))).toEqual({ key: 'notFound', params: {} })
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 400, data: { error: 'Среди выбранных нет документов', warnings: ['«p.jpg» пропущен.'] } } })))

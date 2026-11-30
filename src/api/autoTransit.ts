@@ -190,7 +190,9 @@ export interface TruckFields {
 export type TruckCreate = TruckFields & { plate: string; force?: boolean }
 
 /** Поля партии. В PUT пропущенное поле не меняется, null очищает. */
-export type PartyFields = Partial<Omit<Party,
+/** Список доп. инвойсов, который видел пользователь (аудит 30.11): сервер отвечает 409 conflict, если его уже изменили. */
+export interface PartyInvoicesGuard { additionalInvoicesBefore?: PartyInvoice[] }
+export type PartyFields = PartyInvoicesGuard & Partial<Omit<Party,
   'id' | 'number' | 'submittedAtUtc' | 'submittedBy' | 'tdNumber' | 'tdDate' | 'importInterestAtUtc' | 'importInterestContact'
   | 'hasDeclaration' | 'declarationMissingCount' | 'piSubmittedAtUtc'>>
 

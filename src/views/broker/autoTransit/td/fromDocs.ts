@@ -182,7 +182,7 @@ export function documentsMismatch(check: DocumentsCheck | null | undefined): Doc
 
 // ---- Ошибки и подписи ----
 
-export type FromDocsErrorKey = 'busy' | 'tooLarge' | 'service' | 'notFound' | 'invalid' | 'network'
+export type FromDocsErrorKey = 'busy' | 'tooLarge' | 'service' | 'notFound' | 'invalid' | 'network' | 'closedSubmitted' | 'closedArchived' | 'partyDeleted'
 export interface FromDocsError { key: FromDocsErrorKey; params: Record<string, unknown>; text?: string; warnings?: string[] }
 
 /** Ответ сервера → ключ broker.autoTransit.td.fromDocs.error.* (тексты на языке страницы; у 400 — ещё текст сервера). */
@@ -194,6 +194,12 @@ export function fromDocsError(e: unknown): FromDocsError {
     case 503: return { key: 'busy', params: num(d.retryAfterMin) != null ? { min: d.retryAfterMin } : {} }
     case 413: return { key: 'tooLarge', params: num(d.limitMb) != null ? { mb: d.limitMb } : {} }
     case 404: return { key: 'notFound', params: {} }
+    // Аудит 30.11: после «ТД подана», в архиве и при удалённой партии распознавание закрыто — свой текст.
+    case 409: {
+      const code = typeof d.code === 'string' ? d.code : ''
+      const key = code === 'submitted' ? 'closedSubmitted' : code === 'archived' ? 'closedArchived' : code === 'party_deleted' ? 'partyDeleted' : 'service'
+      return { key, params: {} }
+    }
     case 400: {
       const text = typeof d.error === 'string' && d.error.trim() ? d.error : undefined
       const warnings = Array.isArray(d.warnings) ? d.warnings.filter((x): x is string => typeof x === 'string') : []
