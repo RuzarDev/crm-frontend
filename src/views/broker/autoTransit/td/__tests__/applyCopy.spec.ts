@@ -41,6 +41,34 @@ const source = (): DeclarationData => {
 }
 
 describe('tdModel.applyCopy', () => {
+  it('источник не того получателя (по посту или отправителю): получатель остаётся свой; не по посту — свой пост и страна назначения', () => {
+    const cur = current()
+    cur.transit.destinationCustomsOffice = '55510'
+    cur.transit.destinationCountryCode = '398'
+    const byConsignor = applyCopy(cur, source(), false, ['consignor'])
+    expect(byConsignor.organizations.map((o) => [o.role, o.name])).toEqual([['Получатель', 'Текущий'], ['Отправитель', 'Khorgos Trade']])
+    expect(byConsignor.transit.destinationCustomsOffice).toBe('55510')
+    expect(byConsignor.transit.destinationCountryCode).toBe('398')
+    expect(byConsignor.transit.departureCustomsOffice).toBe('55555')
+    const byOffice = applyCopy(cur, source(), false, ['destinationOffice'])
+    expect(byOffice.organizations.find((o) => o.role === 'Получатель')!.name).toBe('Текущий')
+    expect(byOffice.transit.destinationCustomsOffice).toBe('50509')
+    // Свой пост не внесён — берётся из источника (подсказка, чужого клиента не подставляет).
+    const empty = current()
+    empty.transit.destinationCustomsOffice = null
+    expect(applyCopy(empty, source(), false, ['consignor']).transit.destinationCustomsOffice).toBe('50509')
+  })
+
+  it('совпал по получателю (или старый сервер без matchedBy) — копируется всё, как раньше', () => {
+    const cur = current()
+    cur.transit.destinationCustomsOffice = '55510'
+    for (const m of [['consignee'], undefined] as const) {
+      const out = applyCopy(cur, source(), false, m)
+      expect(out.organizations.map((o) => o.name)).toEqual(['Из прошлой', 'Khorgos Trade'])
+      expect(out.transit.destinationCustomsOffice).toBe(m ? '55510' : '50509')
+    }
+  })
+
   it('берёт организации, обеспечение, страны, органы отправления и назначения, упаковку', () => {
     const out = applyCopy(current(), source(), false)
     expect(out.organizations.map((o) => o.name)).toEqual(['Из прошлой', 'Khorgos Trade'])

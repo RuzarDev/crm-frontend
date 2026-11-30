@@ -38,17 +38,46 @@ const TOTAL_KEYS = new Set<string>(['goodsQuantity', 'cargoPlacesCount', 'grossW
 const ORG_FIELDS = ['subjectType', 'bin', 'name', 'shortName', 'address', 'phone', 'email'] as const
 const DOC_FIELDS = ['docTypeName', 'docNumber', 'docDate', 'authorizedBody', 'authorizedBodyId', 'formBlankNumber'] as const
 
+/** Сторона формы и стороны документа разные: другой БИН или явно другое название (аудит 30.11) — форма не трогается. */
+export interface PartyClash { role: string; name: string | null; bin: string | null }
+
+/** Название без регистра, кавычек, пробелов, знаков и организационно-правовой формы (ТОО / LLP / ООО / LLC …). */
+const LEGAL_FORMS = /(^|\s)(тоо|ооо|оао|зао|пао|ао|ип|кх|llp|llc|ltd|limited|co|company|corp|inc|jsc|gmbh)(?=\s|$)/gu
+export const normOrgName = (v: string | null | undefined): string =>
+  (v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(LEGAL_FORMS, ' ').replace(/\s+/g, '')
+const normBin = (v: string | null | undefined): string => (v ?? '').replace(/\D+/g, '')
+
+/** Та же организация, если: БИН у обеих совпал; или БИН не противоречит и название пусто в форме или совпало. */
+function sameOrganization(form: ReestrOrganizationInput, doc: ReestrOrganizationInput): boolean {
+  const fb = normBin(form.bin)
+  const db = normBin(doc.bin)
+  if (fb && db) return fb === db
+  const fn = normOrgName(form.name || form.shortName)
+  const dn = normOrgName(doc.name || doc.shortName)
+  return !fn || !dn || fn === dn
+}
+
 const fillBlank = <T extends object>(target: T, source: T, keys: readonly (keyof T)[]) => {
   for (const k of keys) if (blank(target[k]) && !blank(source[k])) target[k] = source[k]
 }
 
+const isHead = (v: AutoVehicle) => v.role !== 'trailer'
+
 /**
  * Черновик и машины с данными из документов. Исходные не меняются. Нераспознанный раздел (null / нет) — без изменений.
- * Стороны — по роли: нет такой — добавляется, есть — заполняются её пустые поля. Гр. 44 — строка того же кода без номера
- * (строки шаблона) или с тем же номером заполняется, иначе добавляется новая. Машины: пусто — список из документов,
- * иначе пустой госномер строки той же роли; недостающая роль добавляется (прицеп — со ссылкой на свой тягач).
+ * Стороны — по роли: нет такой — добавляется; есть и это та же организация (sameOrganization) — заполняются её пустые поля;
+ * другая организация — форма не трогается, сторона документа уходит в partyClashes (плашка «Проверьте»).
+ * Гр. 44 — строка того же кода без номера (строки шаблона) или с тем же номером заполняется, иначе добавляется новая.
+ * Машины (аудит 30.11): пусто — список из документов; иначе строка ищется по госномеру (без пробелов, «/» и регистра),
+ * затем по роли; головная из документов (грузовик или тягач) совпадает с любой головной формы, прицеп — с прицепом.
+ * Совпала — дозаполняются пустые поля (тип — только при той же роли), новой строки нет. Недостающая добавляется
+ * (прицеп — со ссылкой на свою голову); грузовик формы, к которому пришёл прицеп, становится тягачом;
+ * вид транспорта 30/31 (или пустой) — по составу: есть прицеп — 31, нет — 30.
  */
-export function mergeFromDocuments(draft: RecordDraft, auto: AutoPart, data: Partial<DeclarationData>, mode: GoodsMode): { draft: RecordDraft; auto: AutoPart } {
+export function mergeFromDocuments(
+  draft: RecordDraft, auto: AutoPart, data: Partial<DeclarationData>, mode: GoodsMode,
+): { draft: RecordDraft; auto: AutoPart; partyClashes: PartyClash[] } {
+  const partyClashes: PartyClash[] = []
   const out = clone(draft)
   const outAuto = clone(auto)
   const src = dataToDraft(data)
@@ -67,8 +96,9 @@ export function mergeFromDocuments(draft: RecordDraft, auto: AutoPart, data: Par
   // Стороны
   for (const o of src.organizations as ReestrOrganizationInput[]) {
     const same = out.organizations.find((x) => x.role === o.role)
-    if (same) fillBlank(same, o, ORG_FIELDS)
-    else out.organizations.push(o)
+    if (!same) out.organizations.push(o)
+    else if (sameOrganization(same, o)) fillBlank(same, o, ORG_FIELDS)
+    else partyClashes.push({ role: o.role, name: o.name?.trim() || o.shortName?.trim() || null, bin: o.bin?.trim() || null })
   }
 
   // Товары
@@ -89,22 +119,38 @@ export function mergeFromDocuments(draft: RecordDraft, auto: AutoPart, data: Par
     if (!outAuto.vehicles.length) outAuto.vehicles = docVehicles
     else {
       const at = new Map<number, number>()
+      const used = new Set<number>()
+      const list = outAuto.vehicles
+      const pick = (ok: (x: AutoVehicle, j: number) => boolean) => list.findIndex((x, j) => !used.has(j) && ok(x, j))
       docVehicles.forEach((v: AutoVehicle, i) => {
-        const j = outAuto.vehicles.findIndex((x) => x.role === v.role)
+        const plate = blank(v.regNumber) ? '' : normPlate(v.regNumber!)
+        let j = plate ? pick((x) => isHead(x) === isHead(v) && !blank(x.regNumber) && normPlate(x.regNumber!) === plate) : -1
+        if (j < 0) j = pick((x) => x.role === v.role)
+        if (j < 0) j = pick((x) => isHead(x) === isHead(v))
         if (j >= 0) {
-          const x = outAuto.vehicles[j]!
+          const x = list[j]!
           if (blank(x.regNumber) && !blank(v.regNumber)) x.regNumber = v.regNumber
-          if (blank(x.typeCode) && !blank(v.typeCode)) x.typeCode = v.typeCode
+          if (x.role === v.role && blank(x.typeCode) && !blank(v.typeCode)) x.typeCode = v.typeCode
+          if (blank(x.countryCode) && !blank(v.countryCode)) x.countryCode = v.countryCode
+          used.add(j)
           at.set(i, j)
         } else {
           const head = v.headIndex != null ? at.get(v.headIndex) ?? null : null
-          outAuto.vehicles.push({ ...v, headIndex: head })
-          at.set(i, outAuto.vehicles.length - 1)
+          list.push({ ...v, headIndex: head })
+          used.add(list.length - 1)
+          at.set(i, list.length - 1)
         }
       })
+      // Грузовик, к которому теперь прицеплен прицеп, — тягач сцепки (тип не трогаем: 303 + прицеп — допустимая связка).
+      list.forEach((x, j) => {
+        if (x.role === 'truck' && list.some((t) => t.role === 'trailer' && t.headIndex === j)) x.role = 'tractor'
+      })
     }
+    const tr = out.transit as unknown as Record<string, unknown>
+    const modeNow = typeof tr.transportModeCode === 'string' ? tr.transportModeCode.trim() : ''
+    if (!modeNow || modeNow === '30' || modeNow === '31') tr.transportModeCode = outAuto.vehicles.some((x) => x.role === 'trailer') ? '31' : '30'
   }
-  return { draft: out, auto: outAuto }
+  return { draft: out, auto: outAuto, partyClashes }
 }
 
 /** Будут ли заменены товары формы (тогда — подтверждение). */

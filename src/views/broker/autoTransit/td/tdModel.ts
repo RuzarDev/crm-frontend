@@ -2,7 +2,7 @@
 // пункты «Не заполнено» → раздел и поле. Разделы views/broker/transit/record/sections/* правят RecordDraft;
 // у ТД нет строки ЖД-реестра, поэтому fields — пустой объект и в тело PUT не уходит.
 import { toRaw } from 'vue'
-import type { AutoDriver, AutoVehicle, AutoVehicleRole, DeclarationData, DeclarationMissing, TotalsCheck } from '@/api/autoTransit'
+import type { AutoDriver, AutoVehicle, AutoVehicleRole, CopyMatch, DeclarationData, DeclarationMissing, TotalsCheck } from '@/api/autoTransit'
 import type { ReestrGoodsItemInput, ReestrTransitFields } from '@/types/api'
 import { REESTR_TRANSIT_DEFAULTS } from '@/utils/reestrDtoMap'
 import { COLLECTION_SECTION, TRANSIT_FIELD_SECTION, type RecordDraft, type SectionKey } from '@/views/broker/transit/record/recordModel'
@@ -226,24 +226,45 @@ const COPY_TRANSIT: (keyof ReestrTransitFields)[] = [
 /** Списки, которые копируются; товары — отдельно, по галочке. */
 const COPY_LISTS = ['organizations', 'guarantees', 'packages'] as const
 
+const hasValue = (v: unknown): boolean => (typeof v === 'string' ? v.trim() !== '' : v != null && v !== false)
+
+/** Роль получателя в organizations (гр. 8). */
+const CONSIGNEE_ROLE = 'Получатель'
+/** Поля поста и страны назначения: копируются, только если источник совпал по посту назначения. */
+const DESTINATION_KEYS: (keyof ReestrTransitFields)[] = ['destinationCountryCode', 'destinationCustomsOffice']
+
 /**
- * Черновик с данными прошлой ТД того же получателя: организации, обеспечение, страны, органы отправления и назначения,
+ * Черновик с данными прошлой ТД: организации, обеспечение, страны, органы отправления и назначения,
  * упаковка; товары — только при withGoods. Транспортные средства, перевозчики, пломбы, документы гр. 44 и итоги
  * остаются от текущей машины и партии. Ничего не сохраняет: результат — новый объект, исходные не меняются.
  * Источник из старого JSON без списка или поля даёт пустое значение (как dataToDraft).
+ * matchedBy — по чему источник подошёл (аудит 30.11): не по получателю — получатель остаётся из черновика
+ * (иначе в ПИ встанет чужой клиент), не по посту назначения — заполненные пост и страна назначения остаются свои.
+ * Не передан (старый сервер) — источник того же получателя, копируется всё.
  */
-export function applyCopy(draft: RecordDraft, source: Partial<DeclarationData> | null | undefined, withGoods: boolean): RecordDraft {
+export function applyCopy(
+  draft: RecordDraft, source: Partial<DeclarationData> | null | undefined, withGoods: boolean, matchedBy?: readonly CopyMatch[] | null,
+): RecordDraft {
   const src = dataToDraft(source)
   const out = clone(draft)
+  const byConsignee = !matchedBy?.length || matchedBy.includes('consignee')
+  const byOffice = !matchedBy?.length || matchedBy.includes('destinationOffice')
   for (const k of COPY_LISTS) (out as unknown as Record<string, unknown>)[k] = src[k]
+  if (!byConsignee) {
+    out.organizations = [
+      ...draft.organizations.filter((o) => o.role === CONSIGNEE_ROLE).map((o) => clone(o)),
+      ...src.organizations.filter((o) => o.role !== CONSIGNEE_ROLE),
+    ]
+  }
   if (withGoods) out.goods = src.goods
   out.packagingType = src.packagingType
   const t = out.transit as unknown as Record<string, unknown>
-  for (const k of COPY_TRANSIT) t[k] = src.transit[k]
+  for (const k of COPY_TRANSIT) {
+    if (!byOffice && DESTINATION_KEYS.includes(k) && hasValue(t[k])) continue
+    t[k] = src.transit[k]
+  }
   return out
 }
-
-const hasValue = (v: unknown): boolean => (typeof v === 'string' ? v.trim() !== '' : v != null && v !== false)
 
 /** Копия заменит уже введённое (непустые организации, обеспечение, упаковка, страны, органы; товары — при withGoods). */
 export function copyWouldReplace(draft: RecordDraft, withGoods: boolean): boolean {

@@ -11,6 +11,21 @@ const TOTALS: [keyof GoodsTotals, keyof ReestrTransitFields][] = [
 ]
 
 /**
+ * Записать итоги transit по списку товаров сразу (товары заменили или дополнили целиком: «Из документов», копия ТД).
+ * only — какие итоги писать (по умолчанию все); пустой список и неизвестные суммы (null) итоги не трогают.
+ */
+export function writeGoodsTotals(goods: ReestrGoodsItemInput[], transit: ReestrTransitFields, only?: readonly (keyof GoodsTotals)[]): void {
+  if (!goods.length) return
+  const next = goodsTotals(goods)
+  const tr = transit as unknown as Record<string, unknown>
+  for (const [from, to] of TOTALS) {
+    if (only && !only.includes(from)) continue
+    const v = next[from]
+    if (v != null) tr[to] = v
+  }
+}
+
+/**
  * Пересчёт итогов transit (количество товаров, места — целые, брутто, стоимость) при правке товаров.
  * Общий для записи транзита (4б) и партии пакета (4в).
  * - Не immediate: загрузка не правка, сохранённые итоги остаются.
