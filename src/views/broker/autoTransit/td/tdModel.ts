@@ -307,3 +307,9 @@ export function missingLabel(m: DeclarationMissing): { key: string; params: Reco
   if (head === 'vehicles' && index != null) return { key: 'vehicleItem', params: { n: index + 1, field: field ?? '' } }
   return { key: m.key.trim().replace(/^transit\./, '').replace(/[.[\]]+/g, '_').replace(/_$/, ''), params: {} }
 }
+
+/** Единственная валюта товаров (пустые не считаются); разные или ни одной — null. Для «Валюты документа» шапки (30.11.2026). */
+export function singleGoodsCurrency(goods: readonly ReestrGoodsItemInput[]): string | null {
+  const set = new Set(goods.map((g) => (g.currency ?? '').trim().toUpperCase()).filter(Boolean))
+  return set.size === 1 ? [...set][0] : null
+}

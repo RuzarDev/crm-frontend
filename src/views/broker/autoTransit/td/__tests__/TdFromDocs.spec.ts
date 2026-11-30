@@ -149,6 +149,26 @@ describe('TdPage: «Заполнить из документов»', () => {
     expect(w.find('[data-td-review]').exists()).toBe(false)
   })
 
+  it('«Валюта документа» пустая — после «Из документов» подставляется единственная валюта товаров', async () => {
+    const data = fullData()
+    data.transit = { ...data.transit!, docCurrencyCode: null }
+    await open(response({ data }))
+    await openModal()
+    const empty = { cmr: null, invoice: null, packing: null }
+    api.fromDocuments.mockResolvedValue(RESULT({
+      data: { goods: [good({ description: 'Из документа', currency: 'CNY' })], transit: null as never, organizations: null as never, vehicles: null as never, doc44: null as never },
+      conflicts: [], warnings: [], documentsCheck: { places: empty, grossKg: empty, plates: empty },
+    }))
+    await runRecognize()
+    ;($('[data-from-docs-mode-option="replace"]') as HTMLInputElement).click()
+    await settle()
+    $('[data-from-docs-apply]')!.click()
+    await settle()
+    confirmState.resolve(true)
+    await settle()
+    expect(w.get('[data-f="docCurrencyCode"]').text()).toContain('CNY')
+  })
+
   it('догадка кода Zircon AI (hs_guess) — первой строкой «Проверьте», в графу не подставляется', async () => {
     await open(response({ data: fullData() }))
     await openModal()
