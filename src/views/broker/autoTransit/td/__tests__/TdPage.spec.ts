@@ -577,6 +577,15 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
       expect(clip).not.toHaveBeenCalled()
     })
 
+    it('схема столбцов: подпись по ключу перевода, тип КЕДЕН — буквально (аудит 30.11)', async () => {
+      await open(response({ data: fullData({ goods: manyGoods(1) }) }))
+      await openKeden()
+      const rows = [...document.body.querySelectorAll('[data-td-keden-scheme-row]')].map((r) => text(r.textContent ?? ''))
+      expect(rows).toHaveLength(15)
+      expect(rows[0]).toBe('1. Код ТН ВЭД → *Код ТН ВЭД')
+      expect(rows.join(' ')).not.toContain('broker.autoTransit')
+    })
+
     it('черновик: предупреждение «сохраните ТД»', async () => {
       await open(response({ isDraft: true, data: fullData({ goods: manyGoods(1) }) }))
       await openKeden()

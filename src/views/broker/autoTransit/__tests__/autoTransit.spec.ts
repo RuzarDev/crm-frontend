@@ -8,6 +8,7 @@ import { UPLOAD_ACCEPT, UPLOAD_MAX_BYTES, fileUrl, publicFileUrl, publicZipUrl, 
 import {
   ERROR_CODES, FILTERS, STAGES, errorKey, nextAction, rowTitle, sinceText, stageBar, stageKey, stateTag,
 } from '../autoTransit'
+import { KEDEN_GOODS_COLUMNS } from '../td/kedenGoods'
 
 const t = i18n.global.t as unknown as (k: string, p?: Record<string, unknown>) => string
 
@@ -197,14 +198,23 @@ describe('autoTransit: переводы', () => {
     // По-казахски эти слова пишутся так же: «Авто-транзит» (как группа прав), «Декларация», «{n} партия» (без склонения),
     // «Инвойс», «Журнал», «Валюта», «Брутто, кг» (задача 9), «Файл» (кнопка «+ файл» партии); очередь 3 — заголовок
     // настроек «Авто-транзит», вид файла «Инвойс», «Брутто, кг» в плашке итогов; этап 2 — «Брутто, кг», «Валюта»,
-    // «инвойс» в сверке документов и «Инвойс» на странице ссылки загрузки; аудит 30.11 — «Декларант» в плашке сторон.
+    // «инвойс» в сверке документов и «Инвойс» на странице ссылки загрузки; аудит 30.11 — «Декларант» в плашке сторон,
+    // «Валюта» в столбцах окна «Товары для КЕДЕН».
     expect(same(k).sort()).toEqual([
       'file.kind.invoice', 'journal.title', 'list.parties.one', 'list.title', 'party.addFile', 'party.fields.currency', 'party.fields.grossKg',
       'party.invoice', 'settings.fileKinds.invoice', 'settings.title', 'stage.declaration', 'td.fromDocs.check.grossKg',
-      'td.fromDocs.fields.organizations_declarant', 'td.fromDocs.fields.transit_docCurrencyCode', 'td.fromDocs.slot.invoice', 'td.totals.grossKg', 'uploadLink.kinds.invoice',
+      'td.fromDocs.fields.organizations_declarant', 'td.fromDocs.fields.transit_docCurrencyCode', 'td.fromDocs.slot.invoice', 'td.kedenGoods.column.currency', 'td.totals.grossKg', 'uploadLink.kinds.invoice',
     ])
     expect(same(e)).toEqual([])
     expect(Object.values(e).filter((v) => /[А-Яа-яЁё]/.test(v))).toEqual([])
+  })
+  it('столбцы «Товары для КЕДЕН»: подпись на трёх языках у каждого столбца, тип КЕДЕН — буквально (аудит 30.11)', () => {
+    for (const c of KEDEN_GOODS_COLUMNS) {
+      expect(r[`td.kedenGoods.column.${c.key}`]).toBe(c.name)
+      expect(k[`td.kedenGoods.column.${c.key}`]).toBeTruthy()
+      expect(e[`td.kedenGoods.column.${c.key}`]).toBeTruthy()
+    }
+    expect(KEDEN_GOODS_COLUMNS[0].kedenType).toBe('*Код ТН ВЭД')
   })
   it('пункт меню', () => {
     expect(ru.shell.nav.autoTransit).toBe('Авто-транзит')

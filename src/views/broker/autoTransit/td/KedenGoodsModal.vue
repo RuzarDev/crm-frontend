@@ -109,8 +109,8 @@ const onCopy = async () => {
       <section class="flex min-w-0 flex-col gap-1" data-td-keden-scheme>
         <h3 class="m-0 text-xs font-semibold text-ink-2">{{ t(`${K}.schemeTitle`) }}</h3>
         <ol role="list" class="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-ink">
-          <li v-for="(c, i) in KEDEN_GOODS_COLUMNS" :key="c.name" class="min-w-0 [overflow-wrap:anywhere]" data-td-keden-scheme-row>
-            <span class="tabular-nums text-muted">{{ i + 1 }}.</span> {{ c.name }} → <span class="font-semibold">{{ c.kedenType }}</span>
+          <li v-for="(c, i) in KEDEN_GOODS_COLUMNS" :key="c.key" class="min-w-0 [overflow-wrap:anywhere]" data-td-keden-scheme-row>
+            <span class="tabular-nums text-muted">{{ i + 1 }}.</span> {{ t(`${K}.column.${c.key}`) }} → <span class="font-semibold">{{ c.kedenType }}</span>
           </li>
         </ol>
       </section>
