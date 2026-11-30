@@ -142,3 +142,19 @@ describe('currencyFromText', () => {
     expect(['PRICE $', 'Цена, ¥', 'TOTAL EUR', '₽', 'RMB', 'abc'].map(currencyFromText)).toEqual(['USD', 'CNY', 'EUR', 'RUB', 'CNY', null])
   })
 })
+
+describe('readGoodsWorkbook: числа текстом (аудит 30.11, правило ParseNumberText)', () => {
+  it('одна запятая — десятичная, несколько точек — разряды, апостроф и пробел — разряды', async () => {
+    const inv: unknown[][] = [['HS CODE', 'DESCRIPTION', 'AMOUNT'], ['8516600000', 'Test oven A', 100], ['8516710000', 'Test kettle B', 100],
+      ['8509400000', 'Test mixer C', 100]]
+    const pack: unknown[][] = [['DESCRIPTION', 'PIECES', 'N.KGS', 'G.KGS'],
+      ['Test oven A', '1.602.700', '1,25', '1,250'],
+      ['Test kettle B', "1'250", '1 602,7', '1,602.7'],
+      ['Test mixer C', '1,602,700', '600.000', '1.602,7']]
+    const r = await readGoodsWorkbook(book([['INVOICE', inv], ['PL', pack]]))
+    if ('problem' in r) throw new Error(r.problem)
+    expect(r.goods.map((g) => g.quantity)).toEqual([1602700, 1250, 1602700])
+    expect(r.goods.map((g) => g.netWeightKg)).toEqual([1.25, 1602.7, 600])
+    expect(r.goods.map((g) => g.grossWeightKg)).toEqual([1.25, 1602.7, 1602.7])
+  })
+})
