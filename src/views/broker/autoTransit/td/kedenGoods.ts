@@ -116,7 +116,7 @@ export function kedenGoodsRows(draft: KedenGoodsSource, refs: KedenRefs = {}): K
   return { header: [...KEDEN_GOODS_HEADER], rows }
 }
 
-export type KedenIssueKind = 'noQuantity' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
+export type KedenIssueKind = 'noQuantity' | 'noPlaces' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
   | 'unitMismatch' | 'unitUnknown' | 'countryNotIso' | 'sharedPlace'
 /**
  * Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски;
@@ -151,6 +151,10 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
   // «Упаковки», когда там один вид. Нет или разные — ошибка с подсказкой заполнить «Упаковку».
   const packageKind = single((draft.packages ?? []).map((p) => p.packageTypeCode))
   const anyPlaces = goods.some((g) => placesOf(g) > 0)
+  // «*Количество грузовых мест» обязателен (аудит 30.11): пусто — ошибка; 0 допустим только рядом с товарами с местами
+  // (общее место, решение владельца 30.11). Мест нет ни у одного товара — ошибка у всех.
+  add(errors, 'noPlaces', pick((g) => !anyPlaces || !(typeof g.packagesCount === 'number' && Number.isFinite(g.packagesCount))),
+    'Нет количества грузовых мест')
   if (!packageKind) add(errors, 'noPackageKind', pick((g) => placesOf(g) > 0 || (anyPlaces && isZeroPlaces(g))), 'Нет вида упаковки (раздел «Упаковка»: один вид, например PK)')
   // 0 мест рядом с товарами с местами — товар в общем месте: КЕДЕН может требовать «частично занятые места» (проверить).
   if (anyPlaces) add(warnings, 'sharedPlace', pick((g) => isZeroPlaces(g)), 'Товар без своих мест (в общем месте с другими)')

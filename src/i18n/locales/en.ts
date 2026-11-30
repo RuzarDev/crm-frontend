@@ -1037,6 +1037,7 @@ export default {
           copyFailed: 'Could not copy to the clipboard. Download the Excel file.',
           xlsxFailed: 'Could not build the Excel file. Try again.',
           issue: {
+            noPlaces: 'No number of cargo places (KEDEN requires it for every item; 0 is allowed only if other goods have places): goods {numbers}.',
             noQuantity: 'KEDEN will not load goods without a quantity: goods {numbers}.',
             noPackageKind: 'No package kind: set one kind in the «Packaging» section (e.g. PK) — KEDEN requires it for every item. Goods {numbers}.',
             noGoods: 'The TD has no goods.',
