@@ -5,7 +5,6 @@ import type { TotalsCheck } from '@/api/autoTransit'
 import type { ReestrGoodsItemInput } from '@/types/api'
 import type { RecordDraft } from '@/views/broker/transit/record/recordModel'
 import { loadXlsx } from '@/utils/xlsx'
-import { okeiCode, okeiFromText } from '@/views/broker/dt/goods/editor/okei'
 import { totalsMismatch } from './tdModel'
 
 /** Что нужно от формы: товары, места и контейнеры партии. Подходит и RecordDraft, и сохранённая ТД (dataToDraft). */
@@ -15,16 +14,12 @@ export type KedenGoodsSource = Pick<RecordDraft, 'goods' | 'packages' | 'contain
 }
 export interface KedenTable { header: string[]; rows: string[][] }
 
-/** Доп. единица кода ТН ВЭД: код ОКЕИ и краткое наименование. */
-export interface KedenDei { code: string; shortName: string | null }
 /**
- * Справочники для выгрузки (аудит 30.11), окно грузит их само; без них — как раньше, без приведения и сверки.
- * alpha2ByCode — цифровой ОКСМ («156») → ISO-2 («CN»), справочник стран. deiByCode — 10-значный код → ДЕИ;
- * null — у кода нет ДЕИ, нет ключа — не проверено.
+ * Справочники для выгрузки (аудит 30.11), окно грузит их само; без них — как раньше, без приведения.
+ * alpha2ByCode — цифровой ОКСМ («156») → ISO-2 («CN»), справочник стран.
  */
 export interface KedenRefs {
   alpha2ByCode?: ReadonlyMap<string, string>
-  deiByCode?: ReadonlyMap<string, KedenDei | null>
 }
 
 /**
@@ -85,8 +80,6 @@ export function countryAlpha2(v: string | null | undefined, alpha2ByCode?: Reado
   return ''
 }
 
-/** Единица количества товара (ОКЕИ): код единицы, иначе по тексту единицы документа; не узнана — null. */
-const unitOf = (g: ReestrGoodsItemInput): string | null => okeiCode(g.unitCode) || okeiFromText(g.unit)
 
 /** Валюта товара; пусто — валюта ТД (transit.docCurrencyCode); нет и её — пусто. */
 const currencyOf = (g: ReestrGoodsItemInput, draft: KedenGoodsSource): string => text(g.currency) || text(draft.transit?.docCurrencyCode)
@@ -118,7 +111,7 @@ export function kedenGoodsRows(draft: KedenGoodsSource, refs: KedenRefs = {}): K
 }
 
 export type KedenIssueKind = 'noQuantity' | 'noPlaces' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
-  | 'unitMismatch' | 'unitUnknown' | 'countryNotIso' | 'sharedPlace'
+  | 'countryNotIso' | 'sharedPlace'
 /**
  * Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски;
  * detail — пояснение (единицы «кор ≠ ШТ», нераспознанные единицы и страны).
@@ -160,28 +153,9 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
   // 0 мест рядом с товарами с местами — товар в общем месте: КЕДЕН может требовать «частично занятые места» (проверить).
   if (anyPlaces) add(warnings, 'sharedPlace', pick((g) => isZeroPlaces(g)), 'Товар без своих мест (в общем месте с другими)')
   add(warnings, 'codeNot10', pick((g) => { const n = digits(g.tnvedCode).length; return n >= 6 && n < 10 }), 'Код ТН ВЭД короче 10 знаков')
-  // Количество уходит в столбец «в доп. единице» (код единицы КЕДЕН ставит сам, столбец убран 26.11 — не возвращаем).
-  // Аудит 30.11: единица товара явно не та, что доп. единица кода, или не определена — предупреждение, а не ошибка.
-  const withQty = (g: ReestrGoodsItemInput) => typeof g.quantity === 'number' && g.quantity > 0
-  const deiOf = (g: ReestrGoodsItemInput): KedenDei | null | undefined => refs.deiByCode?.get(digits(g.tnvedCode))
+  // Количество уходит в столбец «в доп. единице» как в упаковочном листе: декларанты его не пересчитывают (ответ 30.11.2026),
+  // поэтому предупреждений о несовпадении единиц нет.
   const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].join(', ')
-  const mismatch = goods.flatMap((g, i) => {
-    const unit = unitOf(g)
-    const dei = deiOf(g)
-    return withQty(g) && unit && dei && unit !== dei.code ? [{ n: i + 1, d: `${text(g.unit) || unit} ≠ ${dei.shortName || dei.code}` }] : []
-  })
-  if (mismatch.length) {
-    const detail = uniq(mismatch.map((m) => m.d))
-    warnings.push({ key: 'unitMismatch', numbers: mismatch.map((m) => m.n), detail,
-      text: `Единица количества не совпадает с доп. единицей кода ТН ВЭД (${detail}) — пересчитайте количество: товары ${list(mismatch.map((m) => m.n))}` })
-  }
-  // Не определена: ни кода единицы, ни узнаваемой единицы документа («кор»), а у кода доп. единица есть или не проверена.
-  const unknown = goods.flatMap((g, i) => (withQty(g) && !unitOf(g) && deiOf(g) !== null ? [i + 1] : []))
-  if (unknown.length) {
-    const detail = uniq(unknown.map((n) => text(goods[n - 1]!.unit)))
-    warnings.push({ key: 'unitUnknown', numbers: unknown, detail,
-      text: `Единица количества не определена${detail ? ` (${detail})` : ''} — проверьте, что количество указано в доп. единице кода: товары ${list(unknown)}` })
-  }
   const noIso = goods.flatMap((g, i) => (!blank(g.countryOfOrigin) && !countryAlpha2(g.countryOfOrigin, refs.alpha2ByCode) ? [i + 1] : []))
   if (noIso.length) {
     const detail = uniq(noIso.map((n) => text(goods[n - 1]!.countryOfOrigin)))

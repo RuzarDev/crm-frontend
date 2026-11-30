@@ -80,21 +80,11 @@ describe('kedenGoodsXlsx', () => {
 })
 
 describe('kedenGoodsCheck', () => {
-  it('единица количества: не та, что доп. единица кода, или не определена — предупреждение (аудит 30.11)', () => {
-    const dei = new Map([['0101210000', { code: '796', shortName: 'ШТ' }], ['0202000000', null]])
-    const goods = [
-      full(), // 796 = 796 — без замечаний
-      full({ unitCode: null, unit: 'кг' }), // 166 ≠ 796
-      full({ unitCode: null, unit: 'кор' }), // единица не узнана
-      full({ unitCode: null, unit: null, tnvedCode: '0202000000' }), // у кода нет ДЕИ — не сверяем
-    ]
-    const { errors, warnings } = kedenGoodsCheck(src(goods), null, { deiByCode: dei })
+  it('единица количества не проверяется: количество берут из упаковочного листа как есть (ответ декларанта 30.11)', () => {
+    const goods = [full(), full({ unitCode: null, unit: 'кг' }), full({ unitCode: null, unit: 'кор' })]
+    const { errors, warnings } = kedenGoodsCheck(src(goods))
     expect(errors).toEqual([])
-    expect(warnings.find((w) => w.key === 'unitMismatch')).toMatchObject({ numbers: [2], detail: 'кг ≠ ШТ' })
-    expect(warnings.find((w) => w.key === 'unitUnknown')).toMatchObject({ numbers: [3], detail: 'кор' })
-    // Без справочника ДЕИ: с непонятной единицей всё равно предупреждаем, сверку единиц — нет.
-    const bare = kedenGoodsCheck(src(goods)).warnings.map((w) => [w.key, w.numbers])
-    expect(bare).toEqual([['unitUnknown', [3, 4]]])
+    expect(warnings).toEqual([])
   })
 
   it('страна происхождения: цифровой ОКСМ → ISO-2 по справочнику; не переводится — пусто и предупреждение', () => {
