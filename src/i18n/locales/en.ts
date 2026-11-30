@@ -1093,6 +1093,7 @@ export default {
         },
       },
       file: {
+        zipTooLarge: 'Files exceed 300 MB — they cannot be downloaded as one archive, download them one by one.',
         kind: {
           invoice: 'Invoice',
           packingList: 'Packing list',

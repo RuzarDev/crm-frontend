@@ -1,7 +1,7 @@
 import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { downloadBlob, fileUrl, zipUrl, type FileKind, type FilePatch, type Party, type TruckCard, type TruckFile } from '@/api/autoTransit'
+import { blobErrorCode, downloadBlob, fileUrl, zipUrl, type FileKind, type FilePatch, type Party, type TruckCard, type TruckFile } from '@/api/autoTransit'
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
@@ -161,10 +161,11 @@ export function useTruckActions(s: TruckState, id: () => string) {
     if (zipping.value) return
     zipping.value = true
     try {
-      const { blob, fileName } = await downloadBlob(zipUrl(id()), `${s.card.value?.plate ?? 'truck'}.zip`)
+      const { blob, fileName } = await downloadBlob(zipUrl(id()), `${s.card.value?.plate ?? 'truck'}.zip`, { silentStatuses: [409] })
       saveBlob(blob, fileName)
-    } catch {
-      // тост показал перехватчик
+    } catch (e) {
+      // 409 zip_too_large (аудит 30.11: архив не больше 300 МБ) — свой текст; прочее показал перехватчик.
+      if (await blobErrorCode(e) === 'zip_too_large') message.error(t('broker.autoTransit.file.zipTooLarge'))
     } finally {
       zipping.value = false
     }
