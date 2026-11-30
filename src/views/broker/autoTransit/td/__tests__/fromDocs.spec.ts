@@ -53,6 +53,14 @@ describe('fromDocs: слияние', () => {
     expect(auto.vehicles[0]!.regNumber).toBeNull()
   })
 
+  it('гр. 44: есть строка с тем же номером — дозаполняется она, пустая строка шаблона не трогается (аудит 30.11)', () => {
+    const draft = dataToDraft({ transit: {} as never, doc44: [doc('04021', null), doc('04021', 'INV-1')] })
+    const out = mergeFromDocuments(draft, dataToAuto(null), { doc44: [doc('04021', 'INV-1', '2026-11-20T00:00:00')] }, 'add')
+    expect(out.draft.doc44.map((d) => [d.docTypeCode, d.docNumber, d.docDate])).toEqual([
+      ['04021', null, null], ['04021', 'INV-1', '2026-11-20T00:00:00'],
+    ])
+  })
+
   it('товары: «добавить» — в конец, итоги из документов при своих товарах не подставляются; «заменить» — целиком', () => {
     const draft = dataToDraft({ goods: [good({ description: 'Своё' })], transit: {} as never })
     const auto = dataToAuto(null)
