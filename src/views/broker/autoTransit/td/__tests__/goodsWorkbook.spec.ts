@@ -46,6 +46,23 @@ describe('readGoodsWorkbook', () => {
     expect(r.report).toMatchObject({ packingSheet: 'PACKING LIST', gross: 3, net: 3, quantity: 3, unmatched: [] })
   })
 
+  it('заголовки с единицами: QTY (PCS), N.W.(KGS), G.W.(KG), CTNS — узнаются (аудит 30.11)', async () => {
+    const pack: unknown[][] = [
+      ['PACKING LIST'],
+      ['DESCRIPTION', 'CTNS', 'QTY (PCS)', 'N.W.(KGS)', 'G.W.(KG)'],
+      ['Test oven A', 8, 120, 120, 134],
+      ['Test kettle B', 201, 933, 4800, 4930],
+      ['Test mixer C', 3, 150, 40, 44],
+      ['TOTAL', 212, 1203, 4960, 5108],
+    ]
+    const r = await readGoodsWorkbook(book([['INVOICE', INVOICE], ['PACKING LIST', pack]]))
+    if ('problem' in r) throw new Error(r.problem)
+    expect(r.report.packingSheet).toBe('PACKING LIST')
+    expect(r.goods.map((g) => g.grossWeightKg)).toEqual([134, 4930, 44])
+    expect(r.goods.map((g) => g.netWeightKg)).toEqual([120, 4800, 40])
+    expect(r.goods.map((g) => g.quantity)).toEqual([120, 933, 150])
+  })
+
   it('число строк разное — по описанию, без пары — в unmatched; пустые поля только', async () => {
     const packing = [...PACKING.slice(0, 3), ['test   MIXER c', 3, 150, 40, 44], ['Unknown thing', 1, 1, 1, 1], ['Other thing', 1, 1, 1, 1], PACKING[5]!]
     const r = await readGoodsWorkbook(book([['INVOICE', INVOICE], ['PACKING LIST', packing as unknown[][]]]))

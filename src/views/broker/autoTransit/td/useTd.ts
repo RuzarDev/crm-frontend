@@ -1,13 +1,13 @@
 import { computed, nextTick, reactive, ref, shallowRef, toRaw, watch, type ComputedRef, type Ref } from 'vue'
-import { getDeclaration, saveDeclaration, type DeclarationData, type DeclarationMissing, type DeclarationResponse } from '@/api/autoTransit'
+import { getDeclaration, saveDeclaration, type CopyMatch, type DeclarationData, type DeclarationMissing, type DeclarationResponse } from '@/api/autoTransit'
 import { i18n } from '@/i18n'
 import { message } from '@/ui/message'
-import { useGoodsTotalsSync } from '@/views/broker/transit/record/goodsTotalsSync'
+import { useGoodsTotalsSync, writeGoodsTotals } from '@/views/broker/transit/record/goodsTotalsSync'
 import { assignDraft, changedSections, mergeDrafts, type RecordDraft, type SectionKey } from '@/views/broker/transit/record/recordModel'
 import {
   TD_SECTIONS, applyCopy, dataExtras, dataToAuto, dataToDraft, draftToData, totalsMismatch, type AutoPart, type TdSectionKey, type TotalsRow,
 } from './tdModel'
-import { mergeFromDocuments, type GoodsMode } from './fromDocs'
+import { mergeFromDocuments, type GoodsMode, type PartyClash } from './fromDocs'
 
 /** Почему ТД не сохранилась — ключ broker.autoTransit.td.error.*. invalid — 400 «данные не читаются» / нет версии. */
 export type TdSaveError = 'conflict' | 'submitted' | 'archived' | 'tooLarge' | 'invalid' | 'forbidden' | 'unknown'
@@ -36,10 +36,16 @@ export interface Td {
   save(): Promise<boolean>
   reload(): Promise<void>
   revert(): void
-  /** Подставить прошлую ТД (applyCopy) в черновик на месте; не сохраняет. Итоги «Основного» остаются прежними. */
-  applyCopy(source: Partial<DeclarationData>, withGoods: boolean): void
-  /** «Заполнить из документов» (очередь 3): пустое заполняется, товары — заменить или добавить; не сохраняет. */
-  applyFromDocuments(data: Partial<DeclarationData>, mode: GoodsMode): void
+  /**
+   * Подставить прошлую ТД (applyCopy) в черновик на месте; не сохраняет. matchedBy — по чему подошёл источник
+   * (чужой получатель и пост не переносятся). С товарами — итоги «Основного» пересчитываются по скопированным товарам.
+   */
+  applyCopy(source: Partial<DeclarationData>, withGoods: boolean, matchedBy?: readonly CopyMatch[] | null): void
+  /**
+   * «Заполнить из документов» (очередь 3): пустое заполняется, товары — заменить или добавить, итоги — по итоговым товарам;
+   * не сохраняет. Возвращает стороны документа, которые не совпали со сторонами формы (форма не тронута).
+   */
+  applyFromDocuments(data: Partial<DeclarationData>, mode: GoodsMode): PartyClash[]
 }
 
 const statusOf = (e: unknown): number | undefined => (e as { response?: { status?: number } })?.response?.status
@@ -219,16 +225,23 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     if (autoSnap.value) setAuto(JSON.parse(autoSnap.value) as AutoPart)
   }
 
-  const doApplyCopy = (source: Partial<DeclarationData>, withGoods: boolean) => {
+  // Товары заменили целиком — setDraft сдвигает точку отсчёта наблюдателя итогов (reset), поэтому итоги «Основного»
+  // пишутся здесь явно по итоговому списку (аудит 30.11). Копия: только число товаров (гр. 5) — места, брутто и стоимость
+  // остаются от текущей партии (прошлая ТД — другой груз).
+  const doApplyCopy = (source: Partial<DeclarationData>, withGoods: boolean, matchedBy?: readonly CopyMatch[] | null) => {
     if (readOnlyNow()) return
-    setDraft(applyCopy(plain(draft), source, withGoods), true)
+    setDraft(applyCopy(plain(draft), source, withGoods, matchedBy), true)
+    if (withGoods) writeGoodsTotals(draft.goods, draft.transit, ['items'])
   }
 
-  const doApplyFromDocuments = (data: Partial<DeclarationData>, mode: GoodsMode) => {
-    if (readOnlyNow()) return
+  const doApplyFromDocuments = (data: Partial<DeclarationData>, mode: GoodsMode): PartyClash[] => {
+    if (readOnlyNow()) return []
     const merged = mergeFromDocuments(plain(draft), plain(auto), data, mode)
     setDraft(merged.draft, true)
+    // «Заменить» и «добавить»: количество товаров, места, брутто и стоимость — по итоговому списку товаров.
+    if (Array.isArray(data.goods) && data.goods.length) writeGoodsTotals(draft.goods, draft.transit)
     setAuto(merged.auto)
+    return merged.partyClashes
   }
 
   const draftJson = computed(() => JSON.stringify(draft))

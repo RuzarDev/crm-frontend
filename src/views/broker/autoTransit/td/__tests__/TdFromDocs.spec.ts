@@ -185,6 +185,27 @@ describe('TdPage: «Заполнить из документов»', () => {
     expect(line).toContain('В графу не подставлено')
   })
 
+  it('получатель в документах — другая организация: форма не меняется, предупреждение в «Проверьте» (аудит 30.11)', async () => {
+    const data = fullData()
+    data.organizations = [{ role: 'Получатель', subjectType: null, bin: null, name: 'ТОО «Альфа»', shortName: null, address: null, phone: null, email: null }]
+    await open(response({ data }))
+    await openModal()
+    const empty = { cmr: null, invoice: null, packing: null }
+    api.fromDocuments.mockResolvedValue(RESULT({
+      data: {
+        goods: null as never, transit: null as never, vehicles: null as never, doc44: null as never,
+        organizations: [{ role: 'Получатель', subjectType: null, bin: '222222222222', name: 'ТОО «Бета»', shortName: null, address: 'Алматы', phone: null, email: null }],
+      },
+      conflicts: [], warnings: [], documentsCheck: { places: empty, grossKg: empty, plates: empty },
+    }))
+    await runRecognize()
+    $('[data-from-docs-apply]')!.click()
+    await settle()
+    const line = text(w.get('[data-td-review-warning]').text())
+    expect(line).toContain('Получатель в документах — другая организация: ТОО «Бета», БИН 222222222222')
+    expect(line).toContain('Форма не изменена')
+  })
+
   it('сервис занят (503) — текст с минутами, выбор файлов остаётся', async () => {
     await open(response())
     await openModal()

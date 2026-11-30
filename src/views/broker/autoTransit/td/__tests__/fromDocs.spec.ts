@@ -32,10 +32,12 @@ describe('fromDocs: слияние', () => {
     const out = mergeFromDocuments(draft, auto, data(), 'add')
     expect(out.draft.transit.docCurrencyCode).toBe('EUR')
     expect(out.draft.transit.totalValue).toBe(1000)
+    // Получатель в документах — другая организация («Док» ≠ «Своё»): форма не тронута, расхождение — в partyClashes (аудит 30.11).
     expect(out.draft.organizations).toEqual([
-      org('Получатель', { name: 'ТОО «Своё»', bin: '123456789012', address: 'Алматы' }),
+      org('Получатель', { name: 'ТОО «Своё»' }),
       org('Отправитель', { name: 'SHIPPER LTD', address: 'Urumqi' }),
     ])
+    expect(out.partyClashes).toEqual([{ role: 'Получатель', name: 'ТОО «Док»', bin: '123456789012' }])
     // Строка инвойса шаблона без номера заполнилась; CMR с другим номером — не тронут, документа добавлен рядом.
     expect(out.draft.doc44.map((d) => [d.docTypeCode, d.docNumber, d.docDate])).toEqual([
       ['04021', 'INV-1', '2026-11-20T00:00:00'], ['02015', 'CMR-OLD', null], ['02015', 'CMR-9', null],
@@ -61,6 +63,65 @@ describe('fromDocs: слияние', () => {
     const replaced = mergeFromDocuments(draft, auto, data(), 'replace')
     expect(replaced.draft.goods.map((g) => g.description)).toEqual(['Из документа 1', 'Из документа 2'])
     expect(replaced.draft.transit.grossWeightKg).toBe(500.5)
+  })
+
+  it('стороны: то же название (без кавычек, регистра и формы) или тот же БИН — пустые поля дописываются', () => {
+    const draft = dataToDraft({
+      organizations: [org('Получатель', { name: 'тоо "ДОК"' }), org('Отправитель', { name: 'Другое имя', bin: '123456789012' })],
+    })
+    const out = mergeFromDocuments(draft, dataToAuto(null), {
+      organizations: [org('Получатель', { name: 'ТОО «Док»', bin: '111111111111', address: 'Алматы' }), org('Отправитель', { name: 'SHIPPER LTD', bin: '123 456 789 012', address: 'Urumqi' })],
+    }, 'add')
+    expect(out.draft.organizations).toEqual([
+      org('Получатель', { name: 'тоо "ДОК"', bin: '111111111111', address: 'Алматы' }),
+      org('Отправитель', { name: 'Другое имя', bin: '123456789012', address: 'Urumqi' }),
+    ])
+    expect(out.partyClashes).toEqual([])
+  })
+
+  it('стороны: другой БИН при пустом названии формы — не дописывается, предупреждение', () => {
+    const draft = dataToDraft({ organizations: [org('Получатель', { bin: '111111111111' })] })
+    const out = mergeFromDocuments(draft, dataToAuto(null), { organizations: [org('Получатель', { name: 'ТОО «Бета»', bin: '222222222222', address: 'Алматы' })] }, 'add')
+    expect(out.draft.organizations).toEqual([org('Получатель', { bin: '111111111111' })])
+    expect(out.partyClashes).toEqual([{ role: 'Получатель', name: 'ТОО «Бета»', bin: '222222222222' }])
+  })
+
+  it('машины: в форме тягач+прицеп, в документах один грузовик с тем же госномером — дубля нет', () => {
+    const auto = dataToAuto({ vehicles: [
+      { role: 'tractor', typeCode: null, regNumber: 'KZ123ABC', countryCode: 'KZ', vin: '-', headIndex: null },
+      { role: 'trailer', typeCode: '319', regNumber: 'KZ45AB', countryCode: 'KZ', vin: '-', headIndex: 0 },
+    ] })
+    const out = mergeFromDocuments(dataToDraft({ transit: { transportModeCode: '31' } as never }), auto, {
+      vehicles: [{ role: 'truck', typeCode: '303', regNumber: 'kz 123 abc', countryCode: null, vin: null, headIndex: null }],
+    }, 'add')
+    // Роль другая — тип 303 из документа (догадка по одному номеру) тягачу не ставится.
+    expect(out.auto.vehicles).toEqual(auto.vehicles)
+    expect(out.draft.transit.transportModeCode).toBe('31')
+  })
+
+  it('машины: в форме одиночный грузовик, в документах тягач+прицеп — грузовик становится тягачом, прицеп к нему, вид 31', () => {
+    const auto = dataToAuto({ vehicles: [{ role: 'truck', typeCode: '303', regNumber: 'A111AA', countryCode: 'KZ', vin: '-', headIndex: null }] })
+    const out = mergeFromDocuments(dataToDraft({ transit: { transportModeCode: '30' } as never }), auto, {
+      vehicles: [
+        { role: 'tractor', typeCode: null, regNumber: 'A111AA', countryCode: null, vin: null, headIndex: null },
+        { role: 'trailer', typeCode: null, regNumber: 'B222BB', countryCode: null, vin: null, headIndex: 0 },
+      ],
+    }, 'add')
+    expect(out.auto.vehicles).toEqual([
+      { role: 'tractor', typeCode: '303', regNumber: 'A111AA', countryCode: 'KZ', vin: '-', headIndex: null },
+      { role: 'trailer', typeCode: null, regNumber: 'B222BB', countryCode: null, vin: null, headIndex: 0 },
+    ])
+    expect(out.auto.vehicles.filter((v) => v.role !== 'trailer')).toHaveLength(1)
+    expect(out.draft.transit.transportModeCode).toBe('31')
+  })
+
+  it('машины: вид транспорта не из 30/31 не трогается; госномер совпал — пустые поля дописываются', () => {
+    const auto = dataToAuto({ vehicles: [{ role: 'tractor', typeCode: null, regNumber: 'A111AA', countryCode: null, vin: '-', headIndex: null }] })
+    const out = mergeFromDocuments(dataToDraft({ transit: { transportModeCode: '40' } as never }), auto, {
+      vehicles: [{ role: 'tractor', typeCode: '307', regNumber: 'A111AA', countryCode: 'CN', vin: null, headIndex: null }],
+    }, 'add')
+    expect(out.auto.vehicles).toEqual([{ role: 'tractor', typeCode: '307', regNumber: 'A111AA', countryCode: 'CN', vin: '-', headIndex: null }])
+    expect(out.draft.transit.transportModeCode).toBe('40')
   })
 
   it('нераспознанные разделы (null) ничего не меняют', () => {

@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ZAlert from '@/components/z/ZAlert.vue'
 import ZButton from '@/components/z/ZButton.vue'
 import ZModal from '@/components/z/ZModal.vue'
 import type { TotalsCheck } from '@/api/autoTransit'
+import { referencesApi } from '@/api/references'
+import { tnvedApi } from '@/api/tnved'
+import { ensureOkeiUnits, okeiCode } from '@/views/broker/dt/goods/editor/okei'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
 import {
-  KEDEN_GOODS_COLUMNS, kedenGoodsCheck, kedenGoodsFileName, kedenGoodsRows, kedenGoodsTsv, kedenGoodsXlsx, type KedenGoodsSource, type KedenIssue,
+  KEDEN_GOODS_COLUMNS, kedenGoodsCheck, kedenGoodsFileName, kedenGoodsRows, kedenGoodsTsv, kedenGoodsXlsx,
+  type KedenDei, type KedenGoodsSource, type KedenIssue, type KedenRefs,
 } from './kedenGoods'
 
 // «Товары для КЕДЕН» (этап 4, спека 2026-11-26): таблица товаров СОХРАНЁННОЙ ПИ / ТД для «Импорта из файла» списка
@@ -28,7 +32,33 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const { t, te } = useI18n()
 const K = 'broker.autoTransit.td.kedenGoods'
 
-const check = computed(() => kedenGoodsCheck(props.source, props.totals))
+// Справочники выгрузки (аудит 30.11): страны (ОКСМ → ISO-2) и доп. единицы кодов ТН ВЭД — при каждом открытии, тихо.
+// Не загрузились — страна без перевода не выгружается (предупреждение), единицы не сверяются.
+const refs = shallowRef<KedenRefs>({})
+let refsSeq = 0
+let refsPending: Promise<void> = Promise.resolve()
+const safe = <T,>(f: () => Promise<T>): Promise<T | null> => Promise.resolve().then(f).catch(() => null)
+const loadRefs = async () => {
+  const my = ++refsSeq
+  const codes = [...new Set(props.source.goods.map((g) => (g.tnvedCode ?? '').replace(/\D/g, '')).filter((c) => c.length === 10))]
+  const [countries, dei] = await Promise.all([
+    safe(() => referencesApi.listCountries({ silent: true })),
+    codes.length ? safe(async () => (await tnvedApi.checkCodes(codes, { silent: true })).data) : Promise.resolve([]),
+    safe(() => ensureOkeiUnits()),
+  ])
+  if (my !== refsSeq) return
+  const alpha2ByCode = new Map((Array.isArray(countries) ? countries : []).filter((c) => c.alpha2).map((c) => [c.code, c.alpha2!.trim()]))
+  const deiByCode = new Map<string, KedenDei | null>()
+  for (const r of Array.isArray(dei) ? dei : []) {
+    if (!r.valid) continue
+    const unit = okeiCode(r.unitCode)
+    deiByCode.set(r.code, unit ? { code: unit, shortName: r.unitShortName?.trim() || r.unitName?.trim() || null } : null)
+  }
+  refs.value = { alpha2ByCode, deiByCode }
+}
+watch(() => [props.open, props.source] as const, ([open]) => { if (open) refsPending = loadRefs().catch(() => undefined) }, { immediate: true })
+
+const check = computed(() => kedenGoodsCheck(props.source, props.totals, refs.value))
 const blocked = computed(() => check.value.errors.length > 0)
 const count = computed(() => props.source.goods.length)
 
@@ -37,7 +67,7 @@ const issueText = (i: KedenIssue): string => {
   if (!te(k)) return i.text
   const numbers = i.numbers ? i.numbers.slice(0, 15).join(', ') + (i.numbers.length > 15 ? ` … (${i.numbers.length})` : '') : ''
   const totalsLabel = i.totalsKey ? t(`${K}.totalsKey.${i.totalsKey}`) : ''
-  return t(k, { numbers, n: count.value, max: 1000, what: totalsLabel })
+  return t(k, { numbers, n: count.value, max: 1000, what: totalsLabel, detail: i.key === 'unitUnknown' ? (i.detail ? ` (${i.detail})` : '') : i.detail ?? '' })
 }
 
 const busy = ref(false)
@@ -45,7 +75,8 @@ const onXlsx = async () => {
   if (blocked.value || busy.value) return
   busy.value = true
   try {
-    const blob = await kedenGoodsXlsx(kedenGoodsRows(props.source))
+    await refsPending
+    const blob = await kedenGoodsXlsx(kedenGoodsRows(props.source, refs.value))
     saveBlob(blob, kedenGoodsFileName(props.plate, props.partyNumber))
   } catch {
     message.error(t(`${K}.xlsxFailed`))
@@ -56,7 +87,8 @@ const onXlsx = async () => {
 const onCopy = async () => {
   if (blocked.value) return
   try {
-    await navigator.clipboard.writeText(kedenGoodsTsv(kedenGoodsRows(props.source)))
+    // Без ожидания справочников: буфер обмена требует действия пользователя (Safari), а к клику они уже загружены.
+    await navigator.clipboard.writeText(kedenGoodsTsv(kedenGoodsRows(props.source, refs.value)))
     message.success(t(`${K}.copied`, { n: count.value }))
   } catch {
     message.error(t(`${K}.copyFailed`))

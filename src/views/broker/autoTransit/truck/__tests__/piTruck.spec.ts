@@ -210,6 +210,13 @@ describe('TruckPage: ПИ партии', () => {
     expect(tag.find('.truncate').exists()).toBe(true)
   })
 
+  it('аудит 30.11: у партии с поданной ПИ нет «Удалить», у соседней есть', async () => {
+    await mountWith(card({ currentStage: 1, can: DECL, parties: [
+      party('p1', 1, { piNumber: 'P-1', piSubmittedAtUtc: '2026-11-16T09:00:00Z' }), party('p2', 2),
+    ] }))
+    expect(w.findAll('[data-party-delete]')).toHaveLength(1)
+  })
+
   it('доп. инвойсы видны в карточке партии счётчиком', async () => {
     await mountWith(card({ parties: [party('p1', 1, { additionalInvoices: [{ number: 'A', date: null }, { number: 'B', date: null }] })] }))
     expect(text(w.get('[data-party-invoice]').text())).toBe('KT-1 · 15.11.2026 +2')

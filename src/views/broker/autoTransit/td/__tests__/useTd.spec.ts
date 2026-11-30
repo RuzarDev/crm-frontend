@@ -176,7 +176,7 @@ describe('useTd: сверка с сервером 7c905cb', () => {
     expect(td.saveError.value).toBe('submitted')
   })
 
-  it('applyCopy: черновик меняется на месте, PUT не зовётся, итоги «Основного» не пересчитываются', async () => {
+  it('applyCopy: черновик меняется на месте, PUT не зовётся; с товарами — число товаров по копии, места и брутто свои', async () => {
     api.getDeclaration.mockResolvedValue(response())
     const td = await start()
     const gross = td.draft.transit.grossWeightKg
@@ -187,9 +187,31 @@ describe('useTd: сверка с сервером 7c905cb', () => {
     await nextTick()
     expect(td.draft.organizations.map((o) => o.name)).toEqual(['Из прошлой'])
     expect(td.draft.goods).toHaveLength(1)
+    expect(td.draft.transit.goodsQuantity).toBe(1)
     expect(td.draft.transit.grossWeightKg).toBe(gross)
     expect(td.dirty.value).toBe(true)
     expect(api.saveDeclaration).not.toHaveBeenCalled()
+  })
+
+  it('«Из документов»: «добавить» и «заменить» пересчитывают итоги «Основного» по итоговому списку товаров', async () => {
+    api.getDeclaration.mockResolvedValue(response())
+    const td = await start()
+    const own = td.draft.goods.length
+    const g = (gross: number) => ({ ...fullData().goods[0]!, grossWeightKg: gross, packagesCount: 1, customsValue: 10 })
+    const before = td.draft.goods.reduce((a, x) => a + (x.grossWeightKg ?? 0), 0)
+    td.applyFromDocuments({ goods: [g(1), g(2), g(3), g(4)], transit: { goodsQuantity: 4, grossWeightKg: 10 } as never }, 'add')
+    await nextTick()
+    await nextTick()
+    expect(td.draft.goods).toHaveLength(own + 4)
+    expect(td.draft.transit.goodsQuantity).toBe(own + 4)
+    expect(td.draft.transit.grossWeightKg).toBeCloseTo(before + 10)
+    td.applyFromDocuments({ goods: [g(5), g(6)] }, 'replace')
+    await nextTick()
+    await nextTick()
+    expect(td.draft.transit.goodsQuantity).toBe(2)
+    expect(td.draft.transit.grossWeightKg).toBe(11)
+    expect(td.draft.transit.cargoPlacesCount).toBe(2)
+    expect(td.draft.transit.totalValue).toBe(20)
   })
 
   it('черновик с version 0 (DeclarationRevision) сохраняется с version: 0, а не теряет его', async () => {
