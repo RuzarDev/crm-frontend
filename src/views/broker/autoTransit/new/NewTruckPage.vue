@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizePlate } from '@/utils/plate'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -64,7 +65,7 @@ const touched = new Set<Key>()
 const autoFilled = new Set<Key>()
 const setField = (k: Key, v: string) => {
   touched.add(k)
-  form[k] = k.endsWith('Country') ? upperCode(v, 2) : v
+  form[k] = k.endsWith('Country') ? upperCode(v, 2) : k === 'trailerPlate' ? normalizePlate(v) : v
 }
 const errors = ref<Record<string, string>>({})
 
@@ -121,6 +122,9 @@ const runPrefill = async (value: string) => {
   }
 }
 watch(plate, (v) => {
+  // Госномер как в КЕДЕН сразу при вводе (01.12.2026): слитно, латиницей.
+  const norm = normalizePlate(v)
+  if (norm !== v) { plate.value = norm; return }
   if (debounce !== undefined) clearTimeout(debounce)
   debounce = undefined
   prefillSeq++ // ответ по прежнему номеру уже не нужен

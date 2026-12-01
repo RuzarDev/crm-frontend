@@ -28,7 +28,7 @@ const NONE: PrefillDto = {
   carrierName: null, carrierCountry: null, carrierRegNumber: null,
 }
 const MEMORY: PrefillDto = {
-  ...NONE, trailerPlate: '02 BCA 19', trailerCountry: 'KZ', plateCountry: 'KZ', driverName: 'Ван Лэй', carrierName: 'Khorgos Trans Ltd', carrierCountry: 'CN',
+  ...NONE, trailerPlate: '02BCA19', trailerCountry: 'KZ', plateCountry: 'KZ', driverName: 'Ван Лэй', carrierName: 'Khorgos Trans Ltd', carrierCountry: 'CN',
 }
 const mountPage = async (perms: string[] = ['autotransit.read', 'autotransit.border']) => {
   const auth = useAuthStore()
@@ -109,7 +109,7 @@ describe('NewTruckPage: номер и подстановка', () => {
     vi.advanceTimersByTime(1)
     await flushPromises()
     expect(api.prefill).toHaveBeenCalledTimes(1)
-    expect(api.prefill).toHaveBeenCalledWith('a 318 kz')
+    expect(api.prefill).toHaveBeenCalledWith('A318KZ')
   })
 
   it('машина в работе: «Открыть» ведёт в карточку, «Завести ещё одну» — force', async () => {
@@ -122,7 +122,7 @@ describe('NewTruckPage: номер и подстановка', () => {
     expect(w.find('[data-new-duplicate]').exists()).toBe(false)
     api.createTruck.mockResolvedValue(card({ id: 'n1' }))
     await submit()
-    expect(api.createTruck).toHaveBeenCalledWith({ plate: 'A 318 KZ 19', force: true })
+    expect(api.createTruck).toHaveBeenCalledWith({ plate: 'A318KZ19', force: true })
   })
 
   it('«Открыть» — карточка той машины', async () => {
@@ -140,18 +140,18 @@ describe('NewTruckPage: номер и подстановка', () => {
     api.prefill.mockResolvedValue(MEMORY)
     await typePlate('A 318 KZ 19')
     expect(text(w.find('[data-new-remembered]').text()))
-      .toBe('Машина уже была. Подставили прицеп 02 BCA 19, водителя Ван Лэй, перевозчика Khorgos Trans Ltd.')
+      .toBe('Машина уже была. Подставили прицеп 02BCA19, водителя Ван Лэй, перевозчика Khorgos Trans Ltd.')
     expect(w.find('[data-new-details-body]').isVisible()).toBe(false)
     await w.find('[data-new-details-toggle]').trigger('click')
     expect(w.find('[data-new-details-body]').isVisible()).toBe(true)
-    expect(field('trailerPlate').element.value).toBe('02 BCA 19')
+    expect(field('trailerPlate').element.value).toBe('02BCA19')
     expect(field('driverName').element.value).toBe('Ван Лэй')
     expect(field('carrierName').element.value).toBe('Khorgos Trans Ltd')
     await field('driverName').setValue('Ли Мин')
     api.createTruck.mockResolvedValue(card({ id: 'n1' }))
     await submit()
     expect(api.createTruck).toHaveBeenCalledWith({
-      plate: 'A 318 KZ 19', plateCountry: 'KZ', trailerPlate: '02 BCA 19', trailerCountry: 'KZ', driverName: 'Ли Мин',
+      plate: 'A318KZ19', plateCountry: 'KZ', trailerPlate: '02BCA19', trailerCountry: 'KZ', driverName: 'Ли Мин',
       carrierName: 'Khorgos Trans Ltd', carrierCountry: 'CN',
     })
   })
@@ -162,7 +162,7 @@ describe('NewTruckPage: номер и подстановка', () => {
     api.prefill.mockResolvedValue(MEMORY)
     await typePlate('A 318 KZ 19')
     expect(field('driverName').element.value).toBe('Ли Мин')
-    expect(field('trailerPlate').element.value).toBe('02 BCA 19')
+    expect(field('trailerPlate').element.value).toBe('02BCA19')
   })
 
   it('устаревший ответ подстановки отбрасывается', async () => {
@@ -234,7 +234,7 @@ describe('NewTruckPage: создание и файлы', () => {
     })
     const replace = vi.spyOn(router, 'replace')
     await submit()
-    expect(api.createTruck).toHaveBeenCalledWith({ plate: 'A 318 KZ 19' })
+    expect(api.createTruck).toHaveBeenCalledWith({ plate: 'A318KZ19' })
     expect(order).toEqual(['n1:cmr.jpg', 'n1:pass.heic'])
     expect(replace).toHaveBeenCalledWith({ name: 'auto-transit-truck', params: { id: 'n1' } })
     expect(router.currentRoute.value.fullPath).toBe('/auto-transit/n1')
@@ -352,7 +352,7 @@ describe('NewTruckPage: создание и файлы', () => {
     await typePlate('A 318 KZ 19')
     api.createTruck.mockResolvedValue(card({ id: 'n1' }))
     await submit()
-    expect(api.createTruck).toHaveBeenCalledWith({ plate: 'A 318 KZ 19', customsPostCode: '50510' })
+    expect(api.createTruck).toHaveBeenCalledWith({ plate: 'A318KZ19', customsPostCode: '50510' })
     expect(localStorage.getItem(POST_KEY)).toBe('50510')
   })
 })
@@ -367,7 +367,7 @@ describe('NewTruckPage: потерянный ответ при создании'
     expect(w.find('[data-new-net-error]').text())
       .toBe('Не удалось связаться с сервером. Машина могла уже создаться — нажмите «Готово» ещё раз, мы проверим.')
     expect(w.findAll('[data-upload-row="queued"]')).toHaveLength(2)
-    expect(plateInput().element.value).toBe('A 318 KZ 19')
+    expect(plateInput().element.value).toBe('A318KZ19')
     expect(w.find('[data-new-submit]').attributes('disabled')).toBeUndefined()
 
     api.createTruck.mockRejectedValueOnce(httpError(409, { code: 'duplicate_plate', existingTruckId: 't9' }))
