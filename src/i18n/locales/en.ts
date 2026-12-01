@@ -1220,6 +1220,8 @@ export default {
         undone: '“{stage}” — mark undone',
         problem: 'Problem',
         problemCleared: 'Problem cleared',
+        pi_group_join: 'Truck joined a shared PI',
+        pi_group_leave: 'Truck left the shared PI',
         party: 'consignment {n}',
         system: 'System',
       },

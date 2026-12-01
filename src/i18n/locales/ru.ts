@@ -1225,6 +1225,8 @@ export default {
         undone: '«{stage}» — отметка отменена',
         problem: 'Проблема',
         problemCleared: 'Проблема снята',
+        pi_group_join: 'Машина объединена в общую ПИ',
+        pi_group_leave: 'Машина отделена от общей ПИ',
         party: 'партия {n}',
         system: 'Система',
       },

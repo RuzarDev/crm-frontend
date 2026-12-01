@@ -1220,6 +1220,8 @@ export default {
         undone: '«{stage}» — белгі болдырылмады',
         problem: 'Мәселе',
         problemCleared: 'Мәселе алынып тасталды',
+        pi_group_join: 'Көлік ортақ ПИ-ге біріктірілді',
+        pi_group_leave: 'Көлік ортақ ПИ-ден бөлінді',
         party: '{n}-партия',
         system: 'Жүйе',
       },
