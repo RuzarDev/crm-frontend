@@ -39,6 +39,8 @@ const meta = computed(() => {
     i.driverName?.trim() && t('broker.autoTransit.list.driver', { name: i.driverName.trim() }),
   ].filter(Boolean).join(' · ')
 })
+// Общая ПИ (01.12.2026): сколько машин можно объединить с этой в одну ПИ — подсказка, решает брокер с клиентом.
+const sharedPiHint = computed(() => (props.item.status === 'inWork' || props.item.status === 'problem' ? props.item.sharedPiHint ?? 0 : 0))
 const problemNote = computed(() => (props.item.status === 'problem' && props.item.problemNote?.trim() ? props.item.problemNote.trim() : undefined))
 </script>
 
@@ -69,6 +71,7 @@ const problemNote = computed(() => (props.item.status === 'problem' && props.ite
       <div class="flex max-w-full flex-wrap justify-end gap-1">
         <ZTag :tone="tag.tone" :title="problemNote" class="max-w-full truncate">{{ t(tag.key) }}</ZTag>
         <ZTag v-if="item.stalled" tone="wait" size="sm" class="mt-0.5" data-truck-stalled>{{ t('broker.autoTransit.list.stalled') }}</ZTag>
+        <ZTag v-if="sharedPiHint > 0" tone="info" size="sm" class="mt-0.5" data-truck-shared-pi>{{ t('broker.autoTransit.sharedPi.rowHint', { n: num(sharedPiHint) }) }}</ZTag>
       </div>
       <div v-if="since" class="text-xs tabular-nums text-muted max-md:hidden" data-truck-since>{{ since }}</div>
     </div>

@@ -6,7 +6,7 @@ import ZButton from '@/components/z/ZButton.vue'
 import ZCheckbox from '@/components/z/ZCheckbox.vue'
 import ZModal from '@/components/z/ZModal.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
-import { fromDocuments, getTruck, type FromDocumentsResult, type TruckFile } from '@/api/autoTransit'
+import { fromDocuments, getTruck, type FromDocumentsResult, type GroupFile, type TruckFile } from '@/api/autoTransit'
 import { MAX_FILES, MAX_TOTAL_BYTES, RECOGNIZED_KINDS, defaultSelected, fromDocsError, pickableFiles, type FromDocsError, type GoodsMode } from './fromDocs'
 
 // «Заполнить из документов» (очередь 3, спека 5.2): шаг 1 — выбор файлов партии и общих файлов машины (по умолчанию
@@ -21,6 +21,8 @@ const props = defineProps<{
   goodsInForm: number
   /** Подставить ответ в форму; false — пользователь не подтвердил замену (окно остаётся). */
   apply: (result: FromDocumentsResult, mode: GoodsMode) => Promise<boolean>
+  /** Общая ПИ (01.12.2026): у главной — файлы машин присоединённых партий (из ответа ТД), отдельной группой на машину. */
+  groupFiles?: GroupFile[]
 }>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const { t, te } = useI18n()
@@ -42,7 +44,9 @@ const loadFiles = async () => {
   try {
     const card = await getTruck(props.truckId, { silent: true })
     if (my !== seq) return
-    files.value = pickableFiles(card.files, props.partyId)
+    const own = pickableFiles(card.files, props.partyId)
+    const group = (props.groupFiles ?? []).filter((f) => !f.returned && !own.some((x) => x.id === f.id))
+    files.value = [...own, ...group]
     selected.value = defaultSelected(files.value)
     filesState.value = 'ready'
   } catch {
@@ -58,9 +62,17 @@ watch(() => props.open, (v) => {
   void loadFiles()
 }, { immediate: true })
 
+const groupIds = computed(() => new Set((props.groupFiles ?? []).map((f) => f.id)))
+const groupPlates = computed(() => [...new Set((props.groupFiles ?? []).map((f) => f.plate))])
 const groups = computed(() => [
-  { key: 'party', title: t(`${F}.partyFiles`), items: files.value.filter((f) => f.partyId) },
-  { key: 'truck', title: t(`${F}.truckFiles`), items: files.value.filter((f) => !f.partyId) },
+  { key: 'party', title: t(`${F}.partyFiles`), items: files.value.filter((f) => f.partyId && !groupIds.value.has(f.id)) },
+  { key: 'truck', title: t(`${F}.truckFiles`), items: files.value.filter((f) => !f.partyId && !groupIds.value.has(f.id)) },
+  // Машины общей ПИ — по госномеру (общие файлы машины и файлы её присоединённой партии).
+  ...groupPlates.value.map((plate) => ({
+    key: `group:${plate}`,
+    title: t(`${F}.groupFiles`, { plate }),
+    items: files.value.filter((f) => groupIds.value.has(f.id) && (f as GroupFile).plate === plate),
+  })),
 ].filter((g) => g.items.length))
 const kindText = (f: TruckFile) => t(`broker.autoTransit.file.kind.${f.kind}`)
 const recognized = (f: TruckFile) => RECOGNIZED_KINDS.includes(f.kind)

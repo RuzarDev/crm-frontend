@@ -48,6 +48,11 @@ export interface TruckListItem {
   submittedCount: number
   tdNumberCount: number
   createdAtUtc: string
+  /**
+   * Общая ПИ (01.12.2026): сколько других машин в работе можно объединить с этой в одну ПИ (совпадают получатель,
+   * отправитель и валюта несвязанной партии без ПИ); 0 — подсказки нет. Только в списке, в карточке — 0. Старый сервер не шлёт.
+   */
+  sharedPiHint?: number
 }
 
 export interface Party {
@@ -92,7 +97,17 @@ export interface Party {
   shortNumberDate?: string | null
   /** Ещё инвойсы того же отправителя и получателя; основной — invoiceNumber/invoiceDate. */
   additionalInvoices?: PartyInvoice[]
+  // Общая ПИ на несколько машин (01.12.2026). Старый сервер полей не шлёт — undefined.
+  /** У присоединённой — id главной партии (другой машины); null — партия сама по себе или главная. */
+  leadPartyId?: string | null
+  /** У присоединённой — главная партия; поля ПИ/ТД присоединённой — копия главной (только чтение). */
+  lead?: PartyRef | null
+  /** У главной — присоединённые партии других машин; у остальных пусто. */
+  attached?: PartyRef[]
 }
+
+/** Партия другой машины в общей ПИ. */
+export interface PartyRef { partyId: string; truckId: string; plate: string; partyNumber: number }
 
 /** Дополнительный инвойс партии; дата без времени, YYYY-MM-DD. */
 export interface PartyInvoice { number: string; date: string | null }
@@ -327,6 +342,36 @@ export const piUnsubmit = (id: string, partyId: string): Promise<TruckCard> =>
 export const setTd = (id: string, partyId: string, body: TdBody): Promise<TruckCard> =>
   card(apiClient.put<TruckCard>(`${party(id, partyId)}/td`, body, { silentStatuses: FORM_SILENT }))
 
+// ───────── общая ПИ на несколько машин (01.12.2026) ─────────
+// Ответы join/leave — карточка машины {id}. 409 { code, error }: join — same_truck, archived, released, already_attached,
+// lead_is_attached, party_is_lead, pi_submitted, td_submitted, too_many_vehicles, mismatch (в error — что не совпало),
+// conflict; leave — not_attached, pi_submitted, conflict. Тосты пишет карточка (useTruckActions).
+
+/** Кандидат в главные партии: партия другой машины в работе с тем же получателем, отправителем и валютой. */
+export interface JoinCandidate {
+  partyId: string
+  truckId: string
+  plate: string
+  partyNumber: number
+  recipientName: string
+  invoiceNumber: string
+  places: number
+  grossKg: number
+  value: number
+}
+
+/** Новые машины сверху, не больше 50; у присоединённой, главной или партии без валюты — []. Окно само пишет сбой. */
+export const joinCandidates = async (id: string, partyId: string): Promise<JoinCandidate[]> =>
+  (await apiClient.get<JoinCandidate[]>(`${party(id, partyId)}/join-candidates`, { silent: true })).data
+
+/** «Одна ПИ с другой машиной»: партия partyId присоединяется к главной leadPartyId (партия другой машины). */
+export const joinPi = (id: string, partyId: string, leadPartyId: string): Promise<TruckCard> =>
+  card(apiClient.post<TruckCard>(`${party(id, partyId)}/join`, { leadPartyId }, { silentStatuses: FORM_SILENT }))
+
+/** «Отделить» присоединённую партию — пока ПИ не подана. */
+export const leavePi = (id: string, partyId: string): Promise<TruckCard> =>
+  card(apiClient.post<TruckCard>(`${party(id, partyId)}/leave`, undefined, { silentStatuses: [409] }))
+
 // ───────── транзитная декларация партии (очередь 2а, 17.11.2026) ─────────
 // Контракт — docs/superpowers/plans/2026-11-17-auto-transit-td-form.md, «Контракт API». data — форма фронтового
 // RecordDraft записи транзита без fields (имена полей — как у Reestr*Input).
@@ -390,9 +435,18 @@ export interface DeclarationResponse {
   updatedBy: string | null
   truck: { id: string; plate: string; trailerPlate: string }
   party: { id: string; number: number; recipientName: string; submitted: boolean }
-  /** Сравнение итогов товаров и партии (очередь 3); старый сервер не шлёт. */
+  /** Сравнение итогов товаров и партии (очередь 3); старый сервер не шлёт. У главной общей ПИ — против суммы группы. */
   totalsCheck?: TotalsCheck | null
+  /** Общая ПИ (01.12.2026): у главной — машины группы (главная первой); иначе []. Старый сервер не шлёт. */
+  group?: GroupMember[]
+  /** У главной — файлы машин присоединённых партий (для «Заполнить из документов»); иначе []. */
+  groupFiles?: GroupFile[]
 }
+
+/** Машина в общей ПИ: партия и её доля. */
+export interface GroupMember { truckId: string; plate: string; partyId: string; partyNumber: number; places: number; grossKg: number; value: number }
+/** Файл машины присоединённой партии: поля файла карточки + машина. */
+export type GroupFile = TruckFile & { truckId: string; plate: string }
 
 export interface DeclarationSaveBody { version: number; data: DeclarationData }
 

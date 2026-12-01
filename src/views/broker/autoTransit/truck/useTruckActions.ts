@@ -5,8 +5,8 @@ import { blobErrorCode, downloadBlob, fileUrl, zipUrl, type FileKind, type FileP
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
-import { stageKey } from '../autoTransit'
-import type { TruckState } from './useTruck'
+import { SHARED_PI_DETAIL_CODES, SHARED_PI_ERROR_CODES, sharedPiErrorKey, stageKey } from '../autoTransit'
+import type { ActionResult, TruckState } from './useTruck'
 import { RECIPIENT_KINDS, lastMachineMark, primaryAction, recipientSees, sortedParties, truckLevelHidden } from './truckView'
 
 // Действия экрана карточки поверх useTruck: окна, подтверждения, тосты, скачивание. Отметка этапа — без
@@ -14,7 +14,7 @@ import { RECIPIENT_KINDS, lastMachineMark, primaryAction, recipientSees, sortedP
 export const UNDO_TOAST_SEC = 6
 
 export function useTruckActions(s: TruckState, id: () => string) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { confirm } = useConfirm()
   const router = getCurrentInstance() ? useRouter() : null
   const T = 'broker.autoTransit.truck'
@@ -31,8 +31,10 @@ export function useTruckActions(s: TruckState, id: () => string) {
   const piParty = ref<Party | null>(null)
   const returnOpen = ref(false)
   const returnTarget = ref<TruckFile | null>(null)
+  const joinOpen = ref(false)
+  const joinParty = ref<Party | null>(null)
   const anyOpen = () => editOpen.value || problemOpen.value || linksOpen.value || partyOpen.value || tdOpen.value || piOpen.value
-    || returnOpen.value || confirmState.open
+    || returnOpen.value || joinOpen.value || confirmState.open
 
   const primaryRunning = ref(false)
   const primary = computed(() => (s.card.value ? primaryAction(s.card.value, t) : null))
@@ -83,6 +85,40 @@ export function useTruckActions(s: TruckState, id: () => string) {
   const piUndo = async (p: Party) => {
     const res = await s.piUnsubmit(p.id)
     if (res.ok) message.success(t('broker.autoTransit.party.piUnsubmittedToast', { n: p.number }))
+  }
+
+  // ---- Общая ПИ на несколько машин (01.12.2026) ----
+  const SP = 'broker.autoTransit.sharedPi'
+  /** Тост по коду 409 объединения / отделения; mismatch, archived, released — по-русски текстом сервера (что не совпало, госномер). */
+  const sharedPiError = (res: ActionResult) => {
+    if (res.ok || !res.code || !(SHARED_PI_ERROR_CODES as readonly string[]).includes(res.code)) return
+    const detailed = res.error && locale.value === 'ru' && SHARED_PI_DETAIL_CODES.includes(res.code)
+    message.error(detailed ? res.error! : t(sharedPiErrorKey(res.code)))
+  }
+  const openJoin = (p: Party) => {
+    joinParty.value = p
+    joinOpen.value = true
+  }
+  const saveJoin = async (leadPartyId: string, plate: string): Promise<ActionResult> => {
+    const p = joinParty.value
+    if (!p) return { ok: false, fieldErrors: {} }
+    const res = await s.joinPi(p.id, leadPartyId)
+    if (res.ok) message.success(t(`${SP}.joinedToast`, { n: p.number, plate }))
+    else sharedPiError(res)
+    return res
+  }
+  const leavePi = async (p: Party) => {
+    const lead = p.lead
+    const ok = await confirm({
+      title: t(`${SP}.leaveConfirm.title`, { n: p.number }),
+      content: lead ? t(`${SP}.leaveConfirm.text`, { plate: lead.plate, n: lead.partyNumber }) : t(`${SP}.leaveConfirm.textNoLead`),
+      okText: t(`${SP}.leaveConfirm.ok`),
+      danger: true,
+    })
+    if (!ok) return
+    const res = await s.leavePi(p.id)
+    if (res.ok) message.success(t(`${SP}.leftToast`, { n: p.number }))
+    else sharedPiError(res)
   }
 
   /** pickFiles — открыть выбор файлов (этап 1: «Добавить документы»). */
@@ -299,5 +335,6 @@ export function useTruckActions(s: TruckState, id: () => string) {
     newParty, editParty, removeParty, submit, unsubmit, openTd,
     zipping, download, downloadZip, patchFile, removeFile, upload, uploadToParty, parties,
     returnOpen, returnTarget, openReturn, saveReturn,
+    joinOpen, joinParty, openJoin, saveJoin, leavePi,
   }
 }
