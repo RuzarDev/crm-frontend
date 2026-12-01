@@ -101,13 +101,14 @@ describe('TdPage: «Заполнить из документов»', () => {
     expect(w.find('[data-td-from-docs]').exists()).toBe(false)
   })
 
-  it('выбор: файлы партии и общие машины, без возвращённых и чужих; по умолчанию — CMR, инвойс, упаковочный', async () => {
+  it('выбор: файлы партии и общие машины, без возвращённых и чужих; по умолчанию — CMR, инвойс, упаковочный, паспорт', async () => {
     await open(response())
     await openModal()
     expect(api.getTruck).toHaveBeenCalledWith('t1', { silent: true })
     expect($$('[data-from-docs-file]').map((el) => el.dataset.fromDocsFile)).toEqual(['cmr1', 'inv1', 'pass', 'pack'])
-    expect(['cmr1', 'inv1', 'pass', 'pack'].map(checked)).toEqual([true, true, false, true])
-    expect(text($('[data-from-docs-file="pass"]')!.textContent!)).toContain('не распознаётся')
+    // Паспорт водителя (01.12.2026) распознаётся на нашем сервере — отмечен, без «не распознаётся».
+    expect(['cmr1', 'inv1', 'pass', 'pack'].map(checked)).toEqual([true, true, true, true])
+    expect(text($('[data-from-docs-file="pass"]')!.textContent!)).not.toContain('не распознаётся')
   })
 
   it('распознать → заменить товары с подтверждением → плашки «Проверьте» и «Документы не сходятся»; PUT не зовётся', async () => {
@@ -117,7 +118,7 @@ describe('TdPage: «Заполнить из документов»', () => {
     await openModal()
     api.fromDocuments.mockResolvedValue(RESULT())
     await runRecognize()
-    expect(api.fromDocuments).toHaveBeenCalledWith('t1', 'p1', ['cmr1', 'inv1', 'pack'])
+    expect(api.fromDocuments).toHaveBeenCalledWith('t1', 'p1', ['cmr1', 'inv1', 'pass', 'pack'])
     expect(text($('[data-from-docs-summary]')!.textContent!)).toBe('Распознано: товары (1).')
     ;($('[data-from-docs-mode-option="replace"]') as HTMLInputElement).click()
     await settle()

@@ -15,8 +15,9 @@ const blank = (v: unknown): boolean => v == null || (typeof v === 'string' && !v
 
 // ---- Файлы ----
 
-/** Виды, которые сервер отправляет в Zircon AI; остальное он пропускает с предупреждением. */
-export const RECOGNIZED_KINDS: readonly FileKind[] = ['cmr', 'invoice', 'packingList']
+/** Виды, которые сервер отправляет в Zircon AI; остальное он пропускает с предупреждением. Паспорт водителя и техпаспорта
+ * (01.12.2026) разбираются только на нашем сервере: водитель, VIN и страна машин. */
+export const RECOGNIZED_KINDS: readonly FileKind[] = ['cmr', 'invoice', 'packingList', 'driverPassport', 'vehiclePassport']
 /** Как на сервере: не больше 20 файлов и 60 МБ за раз (больше — 413). */
 export const MAX_FILES = 20
 export const MAX_TOTAL_BYTES = 60 * 1024 * 1024
@@ -133,6 +134,7 @@ export function mergeFromDocuments(
           if (blank(x.regNumber) && !blank(v.regNumber)) x.regNumber = v.regNumber
           if (x.role === v.role && blank(x.typeCode) && !blank(v.typeCode)) x.typeCode = v.typeCode
           if (blank(x.countryCode) && !blank(v.countryCode)) x.countryCode = v.countryCode
+          if (blank(x.vin) && !blank(v.vin)) x.vin = v.vin
           used.add(j)
           at.set(i, j)
         } else {
@@ -150,6 +152,11 @@ export function mergeFromDocuments(
     const tr = out.transit as unknown as Record<string, unknown>
     const modeNow = typeof tr.transportModeCode === 'string' ? tr.transportModeCode.trim() : ''
     if (!modeNow || modeNow === '30' || modeNow === '31') tr.transportModeCode = outAuto.vehicles.some((x) => x.role === 'trailer') ? '31' : '30'
+  }
+  // Водитель (из паспорта, 01.12.2026): пустые поля заполняются, заполненные не трогаются.
+  if (data.driver && typeof data.driver === 'object') {
+    const d = dataToAuto({ driver: data.driver }).driver
+    for (const k of Object.keys(d) as (keyof typeof d)[]) if (blank(outAuto.driver[k]) && !blank(d[k])) outAuto.driver[k] = d[k]
   }
   return { draft: out, auto: outAuto, partyClashes }
 }

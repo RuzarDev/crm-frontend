@@ -120,6 +120,7 @@ const summary = computed(() => {
   if (keys.has('transit')) out.push(t(`${F}.got.transit`))
   if (docGoods.value) out.push(t(`${F}.got.goods`, { n: docGoods.value }))
   if (keys.has('vehicles')) out.push(t(`${F}.got.vehicles`))
+  if (keys.has('driver')) out.push(t(`${F}.got.driver`))
   if (keys.has('doc44')) out.push(t(`${F}.got.doc44`))
   return out
 })
