@@ -1011,6 +1011,7 @@ export default {
             carriers: 'Carrier',
             goods: 'Goods',
             doc44_cmr: 'Box 44: CMR line (02015)',
+            guaranteeBasis: 'Guarantee: basis for not providing',
             guarantees: 'Guarantee',
           },
         },
@@ -3976,6 +3977,8 @@ export default {
         amount: 'Amount',
         currency: 'Currency',
         number: 'Number',
+        basis: 'Basis for not providing',
+        basisHint: 'Basis code from the classifier; 103 for AEO',
       },
       misc: {
         tempStorage: 'Temporary storage place',

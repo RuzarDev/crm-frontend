@@ -576,7 +576,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
             <SectionDoc44 :draft="draft" :readonly="readOnly" />
             <SectionPackaging :draft="draft" :readonly="readOnly" />
             <SectionPreceding :draft="draft" :readonly="readOnly" />
-            <SectionGuarantees :draft="draft" :readonly="readOnly" />
+            <SectionGuarantees :draft="draft" :readonly="readOnly" with-basis />
             <SectionMisc :draft="draft" :readonly="readOnly" />
           </div>
 
