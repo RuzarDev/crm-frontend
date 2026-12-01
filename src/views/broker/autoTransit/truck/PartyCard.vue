@@ -43,11 +43,15 @@ const emit = defineEmits<{
   removeFile: [file: TruckFile]
   returnFile: [file: TruckFile]
   upload: [party: Party, files: File[], kind: FileKind, stamped: boolean]
+  join: [party: Party]
+  leave: [party: Party]
 }>()
 const { t, locale } = useI18n()
 const P = 'broker.autoTransit.party'
 
 const num = (n: number, d = 0) => formatNumberIn(locale.value, n, d)
+/** Присоединённая к общей ПИ (для вычислений выше блока «Общая ПИ»). */
+function isAttachedParty() { return !!props.party.leadPartyId || !!props.party.lead }
 const dash = '—'
 const submitted = computed(() => !!props.party.submittedAtUtc)
 const hasTd = computed(() => !!props.party.tdNumber.trim())
@@ -75,8 +79,8 @@ const piText = computed(() => {
   if (!at) return t(`${P}.piNotSubmitted`)
   return t(`${P}.piSubmittedTag`, { number: props.party.piNumber?.trim() ?? '', at: `${ddmm(at)} ${hhmm(at)}` })
 })
-const canPi = computed(() => props.rights.pi && !piSubmitted.value)
-const canPiUndo = computed(() => props.rights.pi && piSubmitted.value && !submitted.value)
+const canPi = computed(() => props.rights.pi && !piSubmitted.value && !isAttachedParty())
+const canPiUndo = computed(() => props.rights.pi && piSubmitted.value && !submitted.value && !isAttachedParty())
 const shortNumber = computed(() => props.party.shortNumber?.trim() ?? '')
 const shortDate = computed(() => dateText(props.party.shortNumberDate ?? null))
 /**
@@ -90,12 +94,26 @@ const placesGross = computed(() => (props.party.places || props.party.grossKg
 const value = computed(() => (props.party.value ? `${num(props.party.value, 2)} ${props.party.currency}`.trim() : dash))
 const destination = computed(() => [props.party.destinationOfficeCode, props.party.destinationCountry].filter((s) => s.trim()).join(' · ') || dash)
 
-const canSubmit = computed(() => props.rights.submit && !submitted.value)
-const canUnsubmit = computed(() => props.rights.submit && submitted.value && !hasTd.value)
-const canTd = computed(() => props.rights.td && submitted.value)
+// ---- Общая ПИ на несколько машин (01.12.2026) ----
+// Присоединённая: ПИ/ТД ведутся на главной партии другой машины — номера и статусы здесь её копия, кнопок ПИ/ТД нет;
+// «Отделить» — пока ПИ не подана. Главная: список присоединённых машин. Обычная без ПИ — «Одна ПИ с другой машиной».
+const SP = 'broker.autoTransit.sharedPi'
+const lead = computed(() => props.party.lead ?? null)
+const isAttached = computed(() => isAttachedParty())
+const attachedList = computed(() => props.party.attached ?? [])
+const isLead = computed(() => !isAttached.value && attachedList.value.length > 0)
+const truckLink = (truckId: string) => `/auto-transit/${encodeURIComponent(truckId)}`
+const canJoin = computed(() => props.rights.sharedPi && !isAttached.value && !isLead.value && !piSubmitted.value && !submitted.value
+  // Старый сервер полей общей ПИ не шлёт — кнопки нет.
+  && props.party.attached !== undefined)
+const canLeave = computed(() => props.rights.sharedPi && isAttached.value && !piSubmitted.value)
+
+const canSubmit = computed(() => props.rights.submit && !submitted.value && !isAttached.value)
+const canUnsubmit = computed(() => props.rights.submit && submitted.value && !hasTd.value && !isAttached.value)
+const canTd = computed(() => props.rights.td && submitted.value && !isAttached.value)
 // ТД партии (очередь 2а): «Заполнить ТД» / «Открыть ТД» — страница формы; без права записи она откроется для чтения.
 const tdPath = computed(() => `/auto-transit/${encodeURIComponent(props.truckId)}/parties/${encodeURIComponent(props.party.id)}/td`)
-const tdMissingCount = computed(() => props.party.declarationMissingCount ?? 0)
+const tdMissingCount = computed(() => (isAttachedParty() ? 0 : props.party.declarationMissingCount ?? 0))
 const interest = computed(() => (props.party.importInterestAtUtc ? props.party.importInterestContact?.trim() ?? '' : null))
 
 // ---- Загрузка в партию ----
@@ -141,6 +159,37 @@ const missingUploadable = (code: string) => props.rights.upload && !!MISSING_UPL
         </ZTooltip>
         <span v-if="interest" class="basis-full text-xs text-muted sm:hidden" data-party-interest-contact>{{ t(`${P}.importContact`, { contact: interest }) }}</span>
       </template>
+    </div>
+
+    <div
+      v-if="isLead"
+      class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-row bg-tone-info-bg px-2.5 py-1.5 text-xs text-tone-info-fg"
+      data-party-shared-lead
+    >
+      <span class="font-semibold">{{ t(`${SP}.withLabel`) }}</span>{{ ' ' }}
+      <template v-for="(m, i) in attachedList" :key="m.partyId">
+        <RouterLink
+          :to="truckLink(m.truckId)"
+          class="rounded-row font-mono text-tone-info-fg underline outline-hidden focus-visible:shadow-focus max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+          :data-party-shared-member="m.partyId"
+        >{{ t(`${SP}.member`, { plate: m.plate, n: m.partyNumber }) }}</RouterLink><span v-if="i < attachedList.length - 1">,{{ ' ' }}</span>
+      </template>
+    </div>
+    <div
+      v-else-if="isAttached"
+      class="flex min-w-0 flex-col gap-0.5 rounded-row bg-tone-info-bg px-2.5 py-1.5 text-xs text-tone-info-fg"
+      data-party-shared-attached
+    >
+      <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span class="font-semibold">{{ t(`${SP}.leadLabel`) }}</span>{{ ' ' }}
+        <RouterLink
+          v-if="lead"
+          :to="truckLink(lead.truckId)"
+          class="rounded-row font-mono text-tone-info-fg underline outline-hidden focus-visible:shadow-focus max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+          data-party-shared-lead-link
+        >{{ t(`${SP}.leadParty`, { plate: lead.plate, n: lead.partyNumber }) }}</RouterLink>
+      </span>
+      <span>{{ t(`${SP}.attachedHint`) }}</span>
     </div>
 
     <dl class="m-0 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
@@ -221,11 +270,14 @@ const missingUploadable = (code: string) => props.rights.upload && !!MISSING_UPL
 
     <div class="flex flex-wrap items-center gap-2">
       <RouterLink
+        v-if="!isAttached"
         :to="tdPath"
         class="inline-flex h-7 items-center justify-center gap-1.5 rounded-field bg-sunken px-2.5 font-sans text-xs font-semibold whitespace-nowrap text-ink no-underline outline-hidden transition-[background-color] duration-150 hover:bg-line-strong focus-visible:shadow-focus motion-reduce:transition-none max-sm:h-11 max-sm:px-4"
         data-party-td-form
       >{{ party.hasDeclaration ? t(`${P}.openTd`) : t(`${P}.fillTd`) }}</RouterLink>
       <ZButton v-if="rights.editParty" size="sm" class="max-sm:h-11 max-sm:px-4" :disabled="busy" data-party-edit @click="emit('edit', party)">{{ t(`${P}.edit`) }}</ZButton>
+      <ZButton v-if="canJoin" size="sm" variant="ghost" class="max-sm:h-11 max-sm:px-4" :disabled="busy" data-party-join @click="emit('join', party)">{{ t(`${SP}.join`) }}</ZButton>
+      <ZButton v-if="canLeave" size="sm" variant="ghost" class="max-sm:h-11 max-sm:px-4" :disabled="busy" data-party-leave @click="emit('leave', party)">{{ t(`${SP}.leave`) }}</ZButton>
       <ZButton v-if="canPi" size="sm" variant="primary" class="max-sm:h-11 max-sm:px-4" :disabled="busy" data-party-pi-submit @click="emit('pi', party)">{{ t(`${P}.piSubmit`) }}</ZButton>
       <ZButton v-if="canPiUndo" size="sm" variant="ghost" class="max-sm:h-11 max-sm:px-4" :disabled="busy" data-party-pi-unsubmit @click="emit('piUndo', party)">{{ t(`${P}.piUnsubmit`) }}</ZButton>
       <template v-if="canSubmit">

@@ -226,3 +226,22 @@ describe('TdPage: «Заполнить из документов»', () => {
     expect(err).toContain('«pass.jpg» пропущен.')
   })
 })
+
+describe('TdPage: «Заполнить из документов» — общая ПИ (01.12.2026)', () => {
+  it('файлы машин присоединённых — отдельной группой с госномером, возвращённых нет; уходят в распознавание', async () => {
+    const g = (id: string, o: Partial<ReturnType<typeof file>> = {}) => ({ ...file(id, o), truckId: 't2', plate: '555XYZ01' })
+    await open(response({
+      group: [{ truckId: 't1', plate: '123ASD12', partyId: 'p1', partyNumber: 1, places: 1, grossKg: 1, value: 1 }],
+      groupFiles: [g('g-cmr', { partyId: 'p9', kind: 'cmr', fileName: 'cmr2.jpg' }), g('g-ret', { partyId: null, kind: 'invoice', returned: true })],
+    }))
+    await openModal()
+    const group = $('[data-from-docs-group="group:555XYZ01"]')!
+    expect(text(group.textContent!)).toContain('Документы машины 555XYZ01 (общая ПИ)')
+    expect(Array.from(group.querySelectorAll<HTMLElement>('[data-from-docs-file]')).map((el) => el.dataset.fromDocsFile)).toEqual(['g-cmr'])
+    expect(checked('g-cmr')).toBe(true)
+    expect($('[data-from-docs-file="g-ret"]')).toBeNull()
+    api.fromDocuments.mockResolvedValue(RESULT())
+    await runRecognize()
+    expect(api.fromDocuments.mock.calls[0]![2]).toContain('g-cmr')
+  })
+})

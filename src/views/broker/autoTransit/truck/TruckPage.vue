@@ -20,6 +20,7 @@ import PrimaryBar from './PrimaryBar.vue'
 import ProblemModal from './ProblemModal.vue'
 import StageRail from './StageRail.vue'
 import PiModal from './PiModal.vue'
+import JoinPiModal from './JoinPiModal.vue'
 import ReturnFileModal from './ReturnFileModal.vue'
 import TdModal from './TdModal.vue'
 import TruckEditModal from './TruckEditModal.vue'
@@ -47,7 +48,8 @@ const { card, loading, notFound, loadError, reloadError, busy, uploading } = s
 const rights = computed(() => (card.value ? rightsOf(card.value) : null))
 const parties = a.parties
 const filesOf = (partyId: string | null) => (card.value?.files ?? []).filter((f) => f.partyId === partyId)
-const canDeleteParty = (submitted: boolean) => !!rights.value?.deleteParty && !submitted && parties.value.length > 1
+// Главную общей ПИ с присоединёнными не удалить (сервер: 409 has_attached) — сначала их отделяют.
+const canDeleteParty = (submitted: boolean, hasAttached = false) => !!rights.value?.deleteParty && !submitted && !hasAttached && parties.value.length > 1
 
 // «Идёт N мин» на текущем этапе пересчитывается раз в 30 с без запроса.
 const now = ref(new Date())
@@ -159,7 +161,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnloa
                 :files="filesOf(p.id)"
                 :missing="missingFiles(card.blockers, p.id)"
                 :rights="rights"
-                :can-delete-this="canDeleteParty(!!p.submittedAtUtc || !!p.piSubmittedAtUtc)"
+                :can-delete-this="canDeleteParty(!!p.submittedAtUtc || !!p.piSubmittedAtUtc, !!p.attached?.length)"
                 :busy="busy"
                 :upload-disabled="busy && !uploading"
                 @edit="a.editParty"
@@ -174,6 +176,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnloa
                 @remove-file="a.removeFile"
                 @return-file="a.openReturn"
                 @upload="a.uploadToParty"
+                @join="a.openJoin"
+                @leave="a.leavePi"
               />
             </div>
           </ZPanel>
@@ -212,6 +216,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnloa
       <ProblemModal v-model:open="a.problemOpen.value" :save="s.setProblem" />
       <PartyModal v-model:open="a.partyOpen.value" :party="a.partyEditing.value" :save="saveParty" />
       <PiModal v-model:open="a.piOpen.value" :party="a.piParty.value" :save="a.savePi" />
+      <JoinPiModal v-model:open="a.joinOpen.value" :truck-id="card.id" :party="a.joinParty.value" :save="a.saveJoin" />
       <ReturnFileModal v-model:open="a.returnOpen.value" :file="a.returnTarget.value" :save="a.saveReturn" />
       <TdModal v-model:open="a.tdOpen.value" :party="a.tdParty.value" :save="(body) => s.setTd(a.tdParty.value!.id, body)" />
       <LinksModal

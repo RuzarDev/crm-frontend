@@ -7,7 +7,7 @@ import { mountWithI18n } from '@/test/mountWithI18n'
 import type { DeclarationResponse } from '@/api/autoTransit'
 import { fullData, httpError, manyGoods, response } from './tdFixture'
 
-const api = vi.hoisted(() => ({ getDeclaration: vi.fn(), saveDeclaration: vi.fn(), listCopySources: vi.fn(), getCopySource: vi.fn(), downloadPartyDoc: vi.fn() }))
+const api = vi.hoisted(() => ({ getDeclaration: vi.fn(), saveDeclaration: vi.fn(), listCopySources: vi.fn(), getCopySource: vi.fn(), downloadPartyDoc: vi.fn(), getTruck: vi.fn() }))
 const dl = vi.hoisted(() => ({ saveBlob: vi.fn() }))
 vi.mock('@/ui/download', () => dl)
 vi.mock('@/api/autoTransit', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/autoTransit')>()), ...api }))
@@ -52,6 +52,7 @@ beforeEach(() => {
   auth.permissions = ['autotransit.read', 'autotransit.declare']
   primeRefs()
   api.listCopySources.mockResolvedValue([])
+  api.getTruck.mockResolvedValue({ parties: [] })
   tnved.node.mockResolvedValue({ data: { is10: true, name: 'Ноутбуки' } })
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
   Element.prototype.scrollIntoView = vi.fn()
@@ -619,5 +620,47 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
       dom('[data-td-keden-copy]')!.click()
       await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Не удалось скопировать')))
     })
+  })
+})
+
+describe('TdPage: общая ПИ (01.12.2026)', () => {
+  it('главная: блок «Машины в ПИ» — машины группы со ссылками, доли и сумма', async () => {
+    await open(response({
+      group: [
+        { truckId: 't1', plate: '123ASD12', partyId: 'p1', partyNumber: 1, places: 100, grossKg: 2000, value: 5000 },
+        { truckId: 't2', plate: '555XYZ01', partyId: 'p9', partyNumber: 2, places: 50, grossKg: 1000.5, value: 2500 },
+      ],
+      groupFiles: [],
+    }))
+    const block = w.get('[data-td-group]')
+    expect(text(block.text())).toContain('Машины в ПИ: 2')
+    expect(w.findAll('[data-td-group-member]')).toHaveLength(2)
+    expect(text(w.get('[data-td-group-member="p1"]').text())).toContain('главная')
+    expect(w.get('[data-td-group-member="p9"] a').attributes('href')).toBe('/auto-transit/t2')
+    expect(text(w.get('[data-td-group-total]').text())).toMatch(/Итого: мест 150 · 3\s?000,5 кг · 7\s?500/)
+    expect(api.getTruck).not.toHaveBeenCalled()
+  })
+
+  it('без группы блока нет', async () => {
+    await open(response({ group: [], groupFiles: [] }))
+    expect(has('[data-td-group]')).toBe(false)
+  })
+
+  it('присоединённая (только чтение): вместо формы — плашка со ссылкой на ПИ главной партии', async () => {
+    api.getTruck.mockResolvedValue({
+      parties: [{ id: 'p1', lead: { partyId: 'lp', truckId: 'tl', plate: '777ABC02', partyNumber: 1 } }],
+    })
+    await open(response({ readOnly: true, group: [], groupFiles: [] }))
+    expect(api.getTruck).toHaveBeenCalledWith('t1', { silent: true })
+    expect(has('[data-td-attached]')).toBe(true)
+    expect(has('[data-td-sections]')).toBe(false)
+    expect(text(w.get('[data-td-attached]').text())).toContain('машина 777ABC02, партия 1')
+    expect(w.get('[data-td-lead-link]').attributes('href')).toBe('/auto-transit/tl/parties/lp/td')
+  })
+
+  it('только чтение без общей ПИ — обычная форма', async () => {
+    await open(response({ readOnly: true }))
+    expect(has('[data-td-attached]')).toBe(false)
+    expect(has('[data-td-sections]')).toBe(true)
   })
 })

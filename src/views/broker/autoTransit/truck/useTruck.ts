@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 import * as api from '@/api/autoTransit'
 import type { FilePatch, PartyFields, TdBody, TruckCard, TruckFields, UploadOpts } from '@/api/autoTransit'
 import { message } from '@/ui/message'
-import { errorKey } from '../autoTransit'
+import { SERVER_DETAIL_CODES, SHARED_PI_ERROR_CODES, errorKey } from '../autoTransit'
 import { useUploadQueue, type QueueItem } from '../new/useUploadQueue'
 import { RECIPIENT_KINDS } from './truckView'
 
@@ -19,7 +19,7 @@ export const POLL_MS = 60_000
 
 export type ActionResult =
   | { ok: true; card: TruckCard }
-  | { ok: false; status?: number; code?: string; fieldErrors: Record<string, string>; existingTruckId?: string }
+  | { ok: false; status?: number; code?: string; fieldErrors: Record<string, string>; existingTruckId?: string; error?: string }
 
 export interface UploadProgress {
   /** Номер текущего файла (с 1) и всего в пачке. */
@@ -54,7 +54,7 @@ export interface UseTruckOptions {
 }
 
 export function useTruck(id: () => string, opts: UseTruckOptions = {}) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const card = ref<TruckCard | null>(null)
   const loading = ref(false)
   const notFound = ref(false)
@@ -189,10 +189,17 @@ export function useTruck(id: () => string, opts: UseTruckOptions = {}) {
       const status = statusOf(e)
       if (status === 409) {
         const code = String(dataOf(e)?.code ?? '')
-        if (!quiet409.includes(code)) message.error(t(errorKey(code)))
+        const raw = dataOf(e)?.error
+        const error = typeof raw === 'string' && raw.trim() ? raw.trim() : undefined
+        // Сервер пишет по-русски; где его текст подробнее (госномера, главная партия) — показываем его на русском.
+        if (!quiet409.includes(code)) message.error(error && locale.value === 'ru' && SERVER_DETAIL_CODES.includes(code) ? error : t(errorKey(code)))
         if (alive && myId === id()) void reload()
         const existing = dataOf(e)?.existingTruckId
-        return { ok: false, status, code, fieldErrors: {}, ...(typeof existing === 'string' && existing ? { existingTruckId: existing } : {}) }
+        return {
+          ok: false, status, code, fieldErrors: {},
+          ...(typeof existing === 'string' && existing ? { existingTruckId: existing } : {}),
+          ...(error ? { error } : {}),
+        }
       }
       if (status === 400) {
         const fieldErrors = fieldErrorsOf(e)
@@ -223,6 +230,9 @@ export function useTruck(id: () => string, opts: UseTruckOptions = {}) {
   const addParty = (body: PartyFields = {}) => run((i) => api.addParty(i, body))
   const updateParty = (partyId: string, patch: PartyFields) => run((i) => api.updateParty(i, partyId, patch))
   const deleteParty = (partyId: string) => run((i) => api.deleteParty(i, partyId))
+  // Общая ПИ (01.12.2026): о кодах 409 объединения и отделения пишет useTruckActions (свои тексты).
+  const joinPi = (partyId: string, leadPartyId: string) => run((i) => api.joinPi(i, partyId, leadPartyId), undefined, [...SHARED_PI_ERROR_CODES])
+  const leavePi = (partyId: string) => run((i) => api.leavePi(i, partyId), undefined, [...SHARED_PI_ERROR_CODES])
   const patchFile = (fileId: string, patch: FilePatch, truckId?: string) => run((i) => api.patchFile(i, fileId, patch), truckId)
   const deleteFile = (fileId: string) => run((i) => api.deleteFile(i, fileId))
   /** «Вернуть с причиной» (очередь 3): ответ — файл, а не карточка; он заменяет свой файл в карточке на месте. */
@@ -301,7 +311,7 @@ export function useTruck(id: () => string, opts: UseTruckOptions = {}) {
   return {
     card, loading, notFound, loadError, reloadError, busy, uploading,
     reload, mark, undo, submit, unsubmit, setTd, piSubmitted, piUnsubmit, setProblem, clearProblem, archive, unarchive, updateTruck,
-    addParty, updateParty, deleteParty, patchFile, deleteFile, returnFile, upload,
+    addParty, updateParty, deleteParty, joinPi, leavePi, patchFile, deleteFile, returnFile, upload,
     queue, retryUpload, retryAllUploads, removeUpload,
   }
 }

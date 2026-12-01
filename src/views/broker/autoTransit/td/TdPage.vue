@@ -9,7 +9,7 @@ import ZButton from '@/components/z/ZButton.vue'
 import ZDropdown, { type ZDropdownItem } from '@/components/z/ZDropdown.vue'
 import ZEmpty from '@/components/z/ZEmpty.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
-import { blobErrorCode, downloadPartyDoc, getCopySource, listCopySources, type DeclarationCopySource, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
+import { blobErrorCode, downloadPartyDoc, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
@@ -109,6 +109,33 @@ const onSave = async () => {
 const onCancel = () => td.revert()
 const saveErrorText = computed(() => (saveError.value ? t(`${T}.error.${saveError.value}`) : ''))
 const canReload = computed(() => saveError.value === 'conflict' || saveError.value === 'submitted' || saveError.value === 'archived')
+
+// ---- Общая ПИ на несколько машин (01.12.2026) ----
+// Главная: блок «Машины в ПИ» из group (главная первой) — доли машин и сумма; итоги товаров сервер сравнивает уже с суммой.
+// Присоединённая (readOnly): своей ПИ/ТД у неё нет — вместо формы плашка со ссылкой на ПИ главной партии. Ответ ТД главную
+// не называет, поэтому у формы только для чтения без группы она берётся из карточки машины (party.lead).
+const group = computed(() => response.value?.group ?? [])
+const groupTotal = computed(() => group.value.reduce(
+  (acc, m) => ({ places: acc.places + (m.places || 0), grossKg: acc.grossKg + (m.grossKg || 0), value: acc.value + (m.value || 0) }),
+  { places: 0, grossKg: 0, value: 0 },
+))
+const groupNum = (n: number, d = 0) => formatNumberIn(locale.value, n, d)
+const leadRef = ref<PartyRef | null>(null)
+let leadSeq = 0
+watch(() => [response.value?.party.id ?? null, readOnly.value, group.value.length] as const, async ([pid, ro, n]) => {
+  const my = ++leadSeq
+  if (!pid || !ro || n > 0) { leadRef.value = null; return }
+  try {
+    const c = await getTruck(truckId.value, { silent: true })
+    if (my === leadSeq) leadRef.value = c.parties.find((p) => p.id === pid)?.lead ?? null
+  } catch {
+    // Плашки не будет — форма остаётся только для чтения.
+    if (my === leadSeq) leadRef.value = null
+  }
+})
+const leadTdPath = computed(() => (leadRef.value
+  ? `/auto-transit/${encodeURIComponent(leadRef.value.truckId)}/parties/${encodeURIComponent(leadRef.value.partyId)}/td`
+  : ''))
 
 // ---- Только чтение ----
 const readOnlyText = computed(() => (party.value?.submitted ? t(`${T}.readOnlySubmitted`) : t(`${T}.readOnly`)))
@@ -412,6 +439,29 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
       <ZButton size="sm" class="max-sm:h-11" data-td-retry @click="td.load()">{{ t(`${T}.retry`) }}</ZButton>
     </div>
 
+    <div v-else-if="response && leadRef" class="flex min-w-0 flex-col gap-[18px]" data-td-attached>
+      <RouterLink :to="truckPath" :class="backClass" class="self-start" data-td-back>
+        <PhArrowLeft :size="14" aria-hidden="true" />{{ t(`${T}.back`) }}
+      </RouterLink>
+      <div class="flex min-w-0 flex-col gap-1.5">
+        <h1 class="m-0 text-[22px] leading-7 font-semibold text-ink">{{ t(`${T}.title`) }}</h1>
+        <p class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink-2">
+          <PlateTag v-if="truck?.plate" :plate="truck.plate" />
+          <span class="min-w-0 [overflow-wrap:anywhere]">{{ t(`${T}.party`, { n: party?.number ?? '' }) }} · {{ recipient }}</span>
+        </p>
+      </div>
+      <ZAlert type="info" show-icon :message="t(`${T}.group.attachedTitle`)">
+        {{ t(`${T}.group.attachedText`, { plate: leadRef.plate, n: leadRef.partyNumber }) }}
+        <template #action>
+          <RouterLink
+            :to="leadTdPath"
+            class="inline-flex h-8 items-center rounded-row bg-navy px-3 text-[13px] font-semibold whitespace-nowrap text-white no-underline outline-hidden hover:bg-navy-hover focus-visible:shadow-focus max-sm:h-11"
+            data-td-lead-link
+          >{{ t(`${T}.group.openLead`) }}</RouterLink>
+        </template>
+      </ZAlert>
+    </div>
+
     <template v-else-if="response">
       <header class="flex min-w-0 flex-col gap-2" data-td-header>
         <RouterLink :to="truckPath" :class="backClass" class="self-start" data-td-back>
@@ -495,6 +545,35 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
           </li>
         </ul>
         <p class="m-0 text-xs">{{ t(`${T}.totals.hint`) }}</p>
+      </section>
+
+      <section
+        v-if="group.length"
+        class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3"
+        aria-labelledby="td-group-title"
+        data-td-group
+      >
+        <h2 id="td-group-title" class="m-0 text-sm leading-5 font-semibold text-ink">{{ t(`${T}.group.title`, { n: group.length }) }}</h2>
+        <ul role="list" class="m-0 flex min-w-0 list-none flex-col gap-1.5 p-0">
+          <li
+            v-for="(m, i) in group"
+            :key="m.partyId"
+            class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink"
+            :data-td-group-member="m.partyId"
+          >
+            <RouterLink
+              :to="`/auto-transit/${encodeURIComponent(m.truckId)}`"
+              class="rounded-row no-underline outline-hidden focus-visible:shadow-focus"
+              :aria-label="t(`${T}.group.openTruck`, { plate: m.plate })"
+            ><PlateTag :plate="m.plate" /></RouterLink>
+            <span class="text-xs text-muted">{{ t(`${T}.party`, { n: m.partyNumber }) }}<template v-if="i === 0"> · {{ t(`${T}.group.lead`) }}</template></span>
+            <span class="tabular-nums">{{ t(`${T}.group.share`, { places: groupNum(m.places), kg: groupNum(m.grossKg, 3), value: groupNum(m.value, 2) }) }}</span>
+          </li>
+        </ul>
+        <p class="m-0 border-t border-line pt-2 text-[13px] font-semibold text-ink tabular-nums" data-td-group-total>
+          {{ t(`${T}.group.total`, { places: groupNum(groupTotal.places), kg: groupNum(groupTotal.grossKg, 3), value: groupNum(groupTotal.value, 2) }) }}
+        </p>
+        <p class="m-0 text-xs text-muted">{{ t(`${T}.group.hint`) }}</p>
       </section>
 
       <section
@@ -612,6 +691,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         :party-id="partyId"
         :goods-in-form="draft.goods.length"
         :apply="applyFromDocs"
+        :group-files="response.groupFiles ?? []"
       />
 
       <RecordSaveBar

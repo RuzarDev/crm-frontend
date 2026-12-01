@@ -105,7 +105,29 @@ export const ERROR_CODES = [
   'not_in_work', 'duplicate_plate', 'conflict', 'short_number_required',
   // ПИ (очередь 3, ревью этапа 1 M4): другая вкладка уже отметила / сняла ПИ; очистка номера у поданной ПИ / ТД.
   'pi_already_submitted', 'pi_not_submitted', 'pi_number_locked', 'short_number_locked',
+  // Общая ПИ (01.12.2026): ПИ/ТД присоединённой отмечаются на главной; главную с присоединёнными не удалить и не в архив.
+  'linked_party', 'has_attached', 'has_group_pi',
 ] as const
 
 export const errorKey = (code: string): string =>
   `broker.autoTransit.error.${(ERROR_CODES as readonly string[]).includes(code) ? code : 'unknown'}`
+
+/**
+ * Коды 409 «Одна ПИ с другой машиной» и «Отделить» (01.12.2026): свои тексты (broker.autoTransit.sharedPi.error.*) —
+ * у pi_submitted, archived, released здесь другой смысл, чем у общих кодов карточки.
+ */
+export const SHARED_PI_ERROR_CODES = [
+  'same_truck', 'archived', 'released', 'already_attached', 'lead_is_attached', 'party_is_lead', 'pi_submitted', 'td_submitted',
+  'too_many_vehicles', 'mismatch', 'not_attached', 'conflict',
+] as const
+
+export const sharedPiErrorKey = (code: string): string =>
+  `broker.autoTransit.sharedPi.error.${(SHARED_PI_ERROR_CODES as readonly string[]).includes(code) ? code : 'unknown'}`
+
+/**
+ * Коды, текст сервера у которых подробнее перевода (называет госномера или что не совпало): по-русски показываем его,
+ * на других языках — перевод (сервер пишет по-русски).
+ */
+export const SERVER_DETAIL_CODES: readonly string[] = ['linked_party', 'inspection_required', 'has_attached']
+/** То же для объединения: что не совпало, какая машина в архиве или выпущена. */
+export const SHARED_PI_DETAIL_CODES: readonly string[] = ['mismatch', 'archived', 'released']

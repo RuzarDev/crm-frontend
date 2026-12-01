@@ -38,6 +38,8 @@ export interface TruckRights {
   anyLinks: boolean
   /** «Вернуть с причиной» у файла, присланного по ссылке — граница или декларант. */
   returnFile: boolean
+  /** Общая ПИ (01.12.2026): «Одна ПИ с другой машиной» и «Отделить» — как правка партии, машина в работе или в «Проблеме». */
+  sharedPi: boolean
 }
 
 export function rights(card: Pick<TruckCard, 'status' | 'currentStage' | 'can'>): TruckRights {
@@ -71,6 +73,7 @@ export function rights(card: Pick<TruckCard, 'status' | 'currentStage' | 'can'>)
     uploadVehicleLink: border && !archived,
     anyLinks: (declare || manage || border) && !archived,
     returnFile: (border || declare) && !archived,
+    sharedPi: (border || declare) && open,
   }
 }
 
@@ -167,12 +170,13 @@ export function primaryAction(card: TruckCard, t: Translate): Primary {
   const label = t(`${K}.truck.mark.${MARK_KEYS[stage - 1]}`)
   if (stage === 1) return { kind: 'upload', label }
   if (stage === 5) {
-    const p = sortedParties(card).find((x) => !x.submittedAtUtc)
+    // Присоединённая к общей ПИ партия «ТД подана» получает от главной (01.12.2026) — её не предлагаем.
+    const p = sortedParties(card).find((x) => !x.submittedAtUtc && !x.leadPartyId)
     if (p) return { kind: 'submit', partyId: p.id, label: withParty(label, p) }
     return { kind: 'none', reason: t(`${K}.truck.waitSubmitted`, { done: card.submittedCount, total }) }
   }
   if (stage === 6) {
-    const p = sortedParties(card).find((x) => x.submittedAtUtc && !x.tdNumber.trim())
+    const p = sortedParties(card).find((x) => x.submittedAtUtc && !x.tdNumber.trim() && !x.leadPartyId)
     if (p) return { kind: 'td', partyId: p.id, label: withParty(label, p) }
     return { kind: 'none', reason: t(`${K}.truck.waitTd`, { done: card.tdNumberCount, total }) }
   }
