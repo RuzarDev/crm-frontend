@@ -1361,6 +1361,8 @@ export interface ReestrGuaranteeInput {
   amount: number | null
   currencyCode: string | null
   number: string | null
+  /** Код основания непредоставления обеспечения (классификатор 2068, по умолчанию 103) — только ПИ/ТД авто-транзита. */
+  basisCode?: string | null
 }
 
 // ── Import40 КЕДЕН-типы ───────────────────────────────────────────────────────

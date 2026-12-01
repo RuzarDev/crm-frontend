@@ -406,9 +406,21 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
   it('аудит 30.11: «Не заполнено» — строка CMR, номер документа гр. 44 и валюта товара подписаны', async () => {
     await open(response({ missing: [
       { key: 'doc44.cmr', section: 'doc44' }, { key: 'doc44[1].docNumber', section: 'doc44' }, { key: 'goods[0].currency', section: 'goods' },
+      { key: 'guarantees[0].basisCode', section: 'guarantees' },
     ] }))
     expect(w.findAll('[data-td-missing-item]').map((i) => text(i.text())))
-      .toEqual(['Гр. 44: строка CMR (02015)', 'Гр. 44, строка 2: номер документа', 'Товар 1: валюта'])
+      .toEqual(['Гр. 44: строка CMR (02015)', 'Гр. 44, строка 2: номер документа', 'Товар 1: валюта', 'Обеспечение: основание непредоставления'])
+  })
+
+  it('обеспечение «Не требуется» — поле основания с кодом, у другого вида поля нет (01.12)', async () => {
+    const data = fullData({ guarantees: [
+      { guaranteeTypeCode: 'Не требуется', amount: null, currencyCode: null, number: 'KZ/0001', basisCode: '103' },
+      { guaranteeTypeCode: 'Денежный залог', amount: 100, currencyCode: 'KZT', number: '1' },
+    ] })
+    await open(response({ data }))
+    const fields = w.findAll('[data-f="basisCode"]')
+    expect(fields).toHaveLength(1)
+    expect((fields[0]!.element as HTMLInputElement).value ?? fields[0]!.find('input').element.value).toBe('103')
   })
 
   it('«Не заполнено» водителя ведёт к полю водителя', async () => {

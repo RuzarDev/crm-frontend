@@ -14,7 +14,11 @@ import SectionAddButton from './SectionAddButton.vue'
 import { boxCtl, ctl, grid, ph, str } from './ui'
 
 // Раздел «Гарантия» (разбор §2.6 j, KEDEN «Обеспечение»): вид, сумма, валюта (общий список), номер.
-defineProps<{ draft: RecordDraft; readonly: boolean }>()
+// withBasis (авто-транзит, 01.12.2026): при виде «Не требуется» — поле «Основание непредоставления» (код 2068, обычно 103).
+// В записи ЖД-транзита его нет: строка реестра основание не хранит.
+defineProps<{ draft: RecordDraft; readonly: boolean; withBasis?: boolean }>()
+/** Вид «обеспечение не требуется» — как на сервере (AutoTransitDeclaration.NoGuaranteeType). */
+const isNoGuarantee = (type: string | null | undefined) => (type ?? '').trim().toLowerCase() === 'не требуется'
 const { t } = useI18n()
 const tr = (key: string) => t(`broker.transitRecord.guarantees.${key}`)
 
@@ -42,6 +46,9 @@ const newGuarantee = (): ReestrGuaranteeInput => ({ guaranteeTypeCode: null, amo
           </ZField>
           <ZField :label="tr('number')">
             <ZInput :value="item.number" mono :maxlength="256" :disabled="readonly" :class="ctl" data-f="number" @update:value="item.number = str($event)" />
+          </ZField>
+          <ZField v-if="withBasis && isNoGuarantee(item.guaranteeTypeCode)" :label="tr('basis')" :extra="tr('basisHint')">
+            <ZInput :value="item.basisCode ?? null" mono :maxlength="20" :disabled="readonly" :class="ctl" data-f="basisCode" @update:value="item.basisCode = str($event)" />
           </ZField>
         </div>
       </template>

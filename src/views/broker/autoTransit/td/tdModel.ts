@@ -327,6 +327,7 @@ export function missingLabel(m: DeclarationMissing): { key: string; params: Reco
   if (head === 'goods' && index != null) return { key: 'goodsItem', params: { n: index + 1, field: field ?? '' } }
   if (head === 'vehicles' && index != null) return { key: 'vehicleItem', params: { n: index + 1, field: field ?? '' } }
   if (head === 'doc44' && index != null) return { key: 'doc44Item', params: { n: index + 1, field: field ?? '' } }
+  if (head === 'guarantees' && field === 'basisCode') return { key: 'guaranteeBasis', params: {} }
   return { key: m.key.trim().replace(/^transit\./, '').replace(/[.[\]]+/g, '_').replace(/_$/, ''), params: {} }
 }
 

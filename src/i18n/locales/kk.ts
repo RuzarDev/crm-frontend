@@ -1011,6 +1011,7 @@ export default {
             carriers: 'Тасымалдаушы',
             goods: 'Тауарлар',
             doc44_cmr: '44-баған: CMR жолы (02015)',
+            guaranteeBasis: 'Қамтамасыз ету: ұсынбау негізі',
             guarantees: 'Қамтамасыз ету',
           },
         },
@@ -3976,6 +3977,8 @@ export default {
         amount: 'Сомасы',
         currency: 'Валюта',
         number: 'Нөмірі',
+        basis: 'Ұсынбау негізі',
+        basisHint: 'Жіктеуіш бойынша негіз коды; УЭО үшін — 103',
       },
       misc: {
         tempStorage: 'Уақытша сақтау орны',
