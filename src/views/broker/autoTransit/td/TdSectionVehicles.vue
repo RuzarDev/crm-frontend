@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizePlate } from '@/utils/plate'
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhX } from '@phosphor-icons/vue'
@@ -141,7 +142,7 @@ const groupTitle = 'm-0 text-[13px] leading-5 font-semibold text-ink-2'
               <ZSelect :value="v.typeCode" :options="typeOptions" show-search allow-clear :disabled="readonly" :placeholder="ph(readonly, tr('choose'))" :class="boxCtl" data-f="typeCode" @update:value="v.typeCode = str($event)" />
             </ZField>
             <ZField :label="tr('regNumber')">
-              <ZInput :value="v.regNumber" mono :maxlength="32" :disabled="readonly" :class="ctl" data-f="regNumber" @update:value="v.regNumber = str($event)" />
+              <ZInput :value="v.regNumber" mono :maxlength="32" :disabled="readonly" :class="ctl" data-f="regNumber" @update:value="v.regNumber = str(normalizePlate($event))" />
             </ZField>
             <ZField :label="tr('countryCode')">
               <ZCombobox :value="v.countryCode" :options="countries" mono allow-clear :disabled="readonly" :class="boxCtl" data-f="countryCode" @update:value="setCountry(v, $event)" />

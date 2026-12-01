@@ -661,7 +661,7 @@ export default {
         back: 'Back to trucks',
         noRights: 'Trucks are registered by border staff',
         noRightsHint: 'This needs the «Border» permission in auto transit. Contact your administrator.',
-        platePlaceholder: 'For example, 123 ABC 02',
+        platePlaceholder: 'For example, 123ABC02',
         duplicate: {
           title: 'This truck is already in progress',
           text: 'A truck with this plate has not been released yet. Open it, or register another one if this is a new trip.',

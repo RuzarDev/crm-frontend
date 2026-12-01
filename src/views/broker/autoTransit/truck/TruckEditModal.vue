@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizePlate } from '@/utils/plate'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ZCombobox from '@/components/z/ZCombobox.vue'
@@ -104,13 +105,13 @@ const setCountry = (k: 'plateCountry' | 'trailerCountry' | 'carrierCountry', v: 
   >
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ZField :label="t(`${F}.plate`)" required :error="errors.plate">
-        <ZInput v-model:value="draft.plate" mono :maxlength="30" data-edit-plate />
+        <ZInput :value="draft.plate" mono :maxlength="30" data-edit-plate @update:value="draft.plate = normalizePlate($event)" />
       </ZField>
       <ZField :label="t(`${F}.plateCountry`)" :error="errors.plateCountry" :extra="t('broker.autoTransit.truck.countryHint')">
         <ZCombobox :value="draft.plateCountry" :options="countries" mono allow-clear @update:value="setCountry('plateCountry', $event)" />
       </ZField>
       <ZField :label="t(`${F}.trailerPlate`)" :error="errors.trailerPlate">
-        <ZInput v-model:value="draft.trailerPlate" mono :maxlength="30" />
+        <ZInput :value="draft.trailerPlate" mono :maxlength="30" data-edit-trailer-plate @update:value="draft.trailerPlate = normalizePlate($event)" />
       </ZField>
       <ZField :label="t(`${F}.trailerCountry`)" :error="errors.trailerCountry">
         <ZCombobox :value="draft.trailerCountry" :options="countries" mono allow-clear @update:value="setCountry('trailerCountry', $event)" />
