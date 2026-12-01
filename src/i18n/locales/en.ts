@@ -1089,7 +1089,7 @@ export default {
         fromDocs: {
           button: 'Fill in from documents',
           title: 'Fill in from documents',
-          hint: 'Choose the consignment documents and the truck’s shared documents. Zircon AI will read them; empty form fields are filled, filled ones stay. Save the PI yourself.',
+          hint: 'Choose the consignment documents and the truck’s shared documents. Zircon AI will read them; empty form fields are filled, filled ones stay. Save the PI yourself. Driver passport and vehicle registrations are read only on our server and never sent to external services.',
           partyFiles: 'Consignment documents',
           truckFiles: 'Truck shared documents',
           groupFiles: 'Documents of truck {plate} (shared PI)',
@@ -1106,7 +1106,7 @@ export default {
           mergeHint: 'Empty fields are filled, filled ones stay. Nothing is written to the database until “Save”.',
           modeTitle: 'Goods: {form} in the form, {docs} in the documents',
           mode: { add: 'Add to the form goods', replace: 'Replace the form goods' },
-          got: { title: 'Recognised: {list}.', nothing: 'The documents have no PI data.', organizations: 'parties', transit: 'totals and currency', goods: 'goods ({n})', vehicles: 'plates', doc44: 'box 44 documents' },
+          got: { title: 'Recognised: {list}.', nothing: 'The documents have no PI data.', organizations: 'parties', transit: 'totals and currency', goods: 'goods ({n})', vehicles: 'plates', doc44: 'box 44 documents', driver: 'driver' },
           error: { closedSubmitted: 'The TD is submitted: recognition is closed. To edit the PI, undo «TD submitted».', closedArchived: 'The truck is archived: recognition is closed.', partyDeleted: 'The shipment was deleted while documents were being recognized. Refresh the truck card.', busy: 'The recognition service is busy. Retry in {min} min — your file choice is kept.', busyNoMin: 'The recognition service is busy. Retry later — your file choice is kept.', tooLarge: 'The documents together exceed {mb} MB. Choose fewer files.', tooLargeNoMb: 'The documents together are too large. Choose fewer files.', service: 'The recognition service did not respond. Retry later.', notFound: 'A file was not found — the list is refreshed, choose again.', invalid: 'The server did not accept the file choice.', network: 'No connection to the server. Retry.' },
           replaceTitle: 'Replace the goods?',
           replaceText: 'The form goods ({n}) will be replaced with the goods from the documents. Until you press “Save”, “Cancel” undoes it.',

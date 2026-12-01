@@ -132,6 +132,20 @@ describe('fromDocs: слияние', () => {
     expect(out.draft.transit.transportModeCode).toBe('40')
   })
 
+  it('водитель и VIN из паспорта и техпаспорта (01.12.2026): пустое заполняется, заполненное не трогается', () => {
+    const auto = dataToAuto({
+      vehicles: [{ role: 'tractor', typeCode: null, regNumber: 'A111AA', countryCode: null, vin: null, headIndex: null }],
+      driver: { fullName: 'СВОЁ ФИО', countryCode: null, docKindCode: null, docNumber: null, personalNumber: null },
+    })
+    const out = mergeFromDocuments(dataToDraft({}), auto, {
+      vehicles: [{ role: 'tractor', typeCode: null, regNumber: 'A111AA', countryCode: 'KZ', vin: 'TESTVIN0000000001', headIndex: null }],
+      driver: { fullName: 'TESTOV TEST', countryCode: 'KZ', docKindCode: '22', docNumber: 'N0000001', personalNumber: null },
+    }, 'add')
+    expect(out.auto.vehicles[0]).toMatchObject({ countryCode: 'KZ', vin: 'TESTVIN0000000001' })
+    expect(out.auto.driver).toEqual({ fullName: 'СВОЁ ФИО', countryCode: 'KZ', docKindCode: '22', docNumber: 'N0000001', personalNumber: null })
+    expect(auto.driver.docNumber).toBeNull()
+  })
+
   it('нераспознанные разделы (null) ничего не меняют', () => {
     const draft = dataToDraft({ goods: [good({ description: 'Своё' })] })
     const out = mergeFromDocuments(draft, dataToAuto(null), { transit: null as never, goods: null as never, organizations: null as never, vehicles: null as never, doc44: null as never }, 'replace')
@@ -160,11 +174,11 @@ describe('fromDocs: выбор файлов и ошибки', () => {
   const f = (id: string, o: Partial<TruckFile> = {}): TruckFile => ({
     id, partyId: 'p1', kind: 'cmr', stamped: false, visibleToRecipient: false, fileName: `${id}.pdf`, sizeBytes: 1, uploadedBy: null, uploadedAtUtc: '', ...o,
   })
-  it('файлы партии и общие машины, без возвращённых и чужих; по умолчанию — CMR, инвойс, упаковочный', () => {
+  it('файлы партии и общие машины, без возвращённых и чужих; по умолчанию — CMR, инвойс, упаковочный, паспорта', () => {
     const files = [f('a'), f('b', { partyId: null, kind: 'invoice' }), f('c', { partyId: 'p2' }), f('d', { returned: true }), f('e', { kind: 'driverPassport', partyId: null }), f('g', { kind: 'packingList' })]
     const list = pickableFiles(files, 'p1')
     expect(list.map((x) => x.id)).toEqual(['a', 'g', 'b', 'e'])
-    expect(defaultSelected(list)).toEqual(['a', 'g', 'b'])
+    expect(defaultSelected(list)).toEqual(['a', 'g', 'b', 'e'])
   })
   it('ошибки: занят — минуты, велик — МБ, прочие — свои ключи', () => {
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 503, data: { title: 'AiExtraction.Busy', retryAfterMin: 3 } } })))
