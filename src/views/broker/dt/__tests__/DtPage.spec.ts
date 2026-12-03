@@ -1874,6 +1874,24 @@ describe('DtPage: документы по ДТ (23.10.2026)', () => {
   })
 })
 
+describe('DtPage: классификация запчастей (03.12.2026)', () => {
+  it('болт под 8708 — предупреждение в «До подачи» с графой 33; тормозная колодка 8708 — без предупреждения', async () => {
+    server = caseDto({
+      status: 2, assignedDeclarantId: 'me',
+      declarations: [fullDto({ splitRole: null, totalSheets: 1, goodsItems: [
+        fullGoodsDto({ description: 'Болт для передней рессоры', tnvedCode: '8708809900' }),
+        fullGoodsDto({ description: 'Тормозная колодка', tnvedCode: '8708301000', sortOrder: 1 }),
+      ] })],
+    })
+    await open()
+    const items = w.findAll('[data-dt-panel-aside] [data-dt-panel-warnings] li').map((li) => li.text())
+    const parts = items.filter((x) => x.includes('8708'))
+    expect(parts).toHaveLength(1)
+    expect(parts[0]).toContain('Товар 1, код 8708809900')
+    expect(parts[0]).toContain('7318')
+  })
+})
+
 describe('DtPage: D0122 (гр. 33) ↔ строка гр. 44 08999 (23.10.2026)', () => {
   // Текст пункта без значка графы («44» перед текстом).
   const warnings = () => w.findAll('[data-dt-panel-aside] [data-dt-panel-warnings] li').map((li) => li.text().replace(/^44/, ''))

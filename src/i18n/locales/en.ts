@@ -8699,7 +8699,7 @@ export default {
     // New cross-check view (01.11.2026).
     block: {
       title: 'Documents vs declaration',
-      count: { fix: 'To fix — {n}', manual: 'Check manually — {n}', match: 'Match — {n}' },
+      count: { fix: 'To fix — {n}', manual: 'Check manually — {n}', single: 'One document — {n}', match: 'Match — {n}' },
       partsUnrecognized: 'parts not recognised: {n}',
       alsoAs: 'also uploaded as {names}',
       excluded: 'excluded from the check',
@@ -8731,7 +8731,9 @@ export default {
       inDtEmpty: 'empty in declaration',
       notInDt: 'document {doc}, not in declaration',
       checkName: 'declaration “{dt}”, document “{doc}”',
-      matchTitle: 'Match — {n}',
+      matchTitle: 'Match, confirmed by two documents — {n}',
+      singleTitle: 'Matches only one document — {n}',
+      singleHint: 'The DT was filled from this same document and no second document has this value. Check against the original or scan: if the document was misread, the check will not show it.',
       older: 'Earlier checks: {dates}',
       changed: 'The values have changed — the check is refreshed, please look again.',
       dtChanged: 'The declaration was changed in another window or by another user — the check is refreshed.',
