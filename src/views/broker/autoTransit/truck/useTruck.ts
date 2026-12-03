@@ -154,6 +154,12 @@ export function useTruck(id: () => string, opts: UseTruckOptions = {}) {
     try {
       const c = await (o.silent ? api.getTruck(myId, { silent: true }) : api.getTruck(myId))
       if (!alive || myGen !== gen || myId !== id()) return
+      // Адрес не машины (/auto-transit/settings и т. п.): сервер отдаёт другой ресурс, а не 404 — «машина не найдена».
+      if (!c?.can) {
+        card.value = null
+        notFound.value = true
+        return
+      }
       card.value = c
       loadedAt = Date.now()
       notFound.value = false

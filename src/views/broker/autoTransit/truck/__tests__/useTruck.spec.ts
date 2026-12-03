@@ -45,6 +45,13 @@ afterEach(() => {
 })
 
 describe('useTruck: загрузка и правки', () => {
+  it('адрес не машины (сервер отдал другой ресурс без прав) — «машина не найдена», без падения', async () => {
+    api.getTruck.mockResolvedValue({ certificateNumber: 'x' })
+    await mountHost()
+    expect(s.notFound.value).toBe(true)
+    expect(s.card.value).toBeNull()
+  })
+
   it('загружает карточку; правка заменяет card ответом сервера', async () => {
     await mountHost()
     expect(api.getTruck).toHaveBeenCalledWith('t1')
