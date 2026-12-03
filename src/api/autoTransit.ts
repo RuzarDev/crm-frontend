@@ -430,6 +430,11 @@ export interface FieldCheckSource {
   value: string | null
   file?: string | null
 }
+/** Правка декларанта в прошлой ПИ: что дал разбор и что подано (null — пусто). */
+export interface CorrectionHintExample { from: string | null; to: string | null }
+/** Подсказка по правкам: field — ключ как в сверке или goods.grouped (товары сводили по коду). */
+export interface CorrectionHint { field: string; changed: number; total: number; examples: CorrectionHintExample[] }
+
 export interface FieldCheck {
   /** Ключ поля, как в missing: transit.totalValue, doc44.invoice.number, organizations.consignee… */
   field: string
@@ -459,6 +464,8 @@ export interface DeclarationResponse {
   group?: GroupMember[]
   /** Сверка полей по последнему разбору документов партии (03.12.2026); разбора нет или старый сервер — нет. */
   checks?: FieldCheck[]
+  /** Поля, которые у этого отправителя в прошлых поданных ПИ исправляли после разбора (03.12.2026); только для правки. */
+  hints?: CorrectionHint[]
   /** У главной — файлы машин присоединённых партий (для «Заполнить из документов»); иначе []. */
   groupFiles?: GroupFile[]
 }

@@ -4,11 +4,12 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ZButton from '@/components/z/ZButton.vue'
-import type { FieldCheckSource } from '@/api/autoTransit'
+import type { CorrectionHint, FieldCheckSource } from '@/api/autoTransit'
 import { checkSummary, type CheckView } from './fieldChecks'
 import type { PartsHint } from './partsCheck'
 
-const props = withDefaults(defineProps<{ views: CheckView[]; parts?: PartsHint[] }>(), { parts: () => [] })
+const props = withDefaults(defineProps<{ views: CheckView[]; parts?: PartsHint[]; hints?: CorrectionHint[] }>(),
+  { parts: () => [], hints: () => [] })
 const emit = defineEmits<{ go: [field: string]; goGoods: [index: number] }>()
 const { t, te } = useI18n()
 const C = 'broker.autoTransit.td.checks'
@@ -25,11 +26,20 @@ const label = (field: string) => (te(fieldKey(field)) ? t(fieldKey(field)) : fie
 const sourceText = (s: FieldCheckSource) =>
   `${te(`${C}.source.${s.source}`) ? t(`${C}.source.${s.source}`) : s.source}: ${s.value ?? '—'}`
 const sourcesText = (v: CheckView) => v.sources.map(sourceText).join(' · ')
+
+// Подсказки по правкам декларанта у этого отправителя: поле, сколько раз правили, примеры «было → стало».
+const GROUPED = 'goods.grouped'
+const hintLabel = (h: CorrectionHint) => (h.field === GROUPED ? t(`${C}.hints.grouped`) : label(h.field))
+const hintExamples = (h: CorrectionHint) => {
+  const list = h.examples.map((e) => `${e.from ?? t(`${C}.hints.empty`)} → ${e.to ?? t(`${C}.hints.empty`)}`).join('; ')
+  return t(h.field === GROUPED ? `${C}.hints.groupedExamples` : `${C}.hints.examples`, { list })
+}
+const goHint = (h: CorrectionHint) => (h.field === GROUPED ? emit('goGoods', 0) : emit('go', h.field))
 </script>
 
 <template>
   <section
-    v-if="views.length || parts.length"
+    v-if="views.length || parts.length || hints.length"
     class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3"
     aria-labelledby="td-checks-title"
     data-td-checks
@@ -45,6 +55,7 @@ const sourcesText = (v: CheckView) => v.sources.map(sourceText).join(' · ')
       <span class="text-gold-ink" data-td-checks-count="single">{{ t(`${C}.single`, { n: summary.single }) }}</span>
       <span class="text-danger" data-td-checks-count="conflict">{{ t(`${C}.conflict`, { n: summary.conflict }) }}</span>
       <span v-if="summary.manual" class="text-muted" data-td-checks-count="manual">{{ t(`${C}.manual`, { n: summary.manual }) }}</span>
+      <span v-if="hints.length" class="text-gold-ink" data-td-checks-count="hints">{{ t(`${C}.hints.count`, { n: hints.length }) }}</span>
       <span v-if="parts.length" class="text-danger" data-td-checks-count="parts">{{ t(`${C}.parts.count`, { n: parts.length }) }}</span>
     </p>
     <template v-if="open">
@@ -70,6 +81,17 @@ const sourcesText = (v: CheckView) => v.sources.map(sourceText).join(' · ')
             <div class="text-xs text-muted">{{ sourcesText(v) }}</div>
           </li>
         </ul>
+      </div>
+      <div v-if="hints.length" class="flex min-w-0 flex-col gap-1" data-td-checks-hints>
+        <p class="m-0 text-sm font-semibold text-ink-2">{{ t(`${C}.hints.title`) }}</p>
+        <ul role="list" class="m-0 flex min-w-0 list-none flex-col gap-1 p-0 text-sm">
+          <li v-for="h in hints" :key="h.field" class="min-w-0 [overflow-wrap:anywhere]" :data-td-hint="h.field">
+            <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-gold-ink underline decoration-dotted underline-offset-2" @click="goHint(h)">{{ hintLabel(h) }}</button>
+            <span class="text-ink-2"> — {{ t(`${C}.hints.item`, { changed: h.changed, total: h.total }) }}</span>
+            <div class="text-xs text-muted">{{ hintExamples(h) }}</div>
+          </li>
+        </ul>
+        <p class="m-0 text-xs text-muted">{{ t(`${C}.hints.lead`) }}</p>
       </div>
       <div v-if="parts.length" class="flex min-w-0 flex-col gap-1" data-td-checks-parts>
         <p class="m-0 text-sm font-semibold text-ink-2">{{ t(`${C}.parts.title`) }}</p>

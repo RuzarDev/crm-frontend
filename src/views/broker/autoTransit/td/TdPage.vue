@@ -73,6 +73,7 @@ const td = useTd(() => truckId.value, () => partyId.value)
 const { draft, auto, response, readOnly, isDraft, missing, loading, notFound, loadError, reloading, saving, saveError, dirty, changed, totals } = td
 // Сверка полей (03.12.2026): статусы с учётом текущей формы (изменённое вручную — без статуса).
 const checks = computed(() => checkViews(td.checks.value, draft))
+const hints = computed(() => td.response.value?.hints ?? [])
 // Классификация запчастей (03.12.2026): 8708 у болта, фильтра, клапана… — примечание 2 к разделу XVII, только предупреждение.
 const parts = computed(() => partsHints(draft.goods))
 // «Сгруппировать по коду» (03.12.2026): строки с одним кодом, страной, валютой и единицей → одна позиция ПИ.
@@ -611,7 +612,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         <p class="m-0 text-xs text-muted">{{ t(`${T}.group.hint`) }}</p>
       </section>
 
-      <FieldChecksPanel :views="checks" :parts="parts" @go="goToCheck"
+      <FieldChecksPanel :views="checks" :parts="parts" :hints="hints" @go="goToCheck"
         @go-goods="(i: number) => goToMissing({ key: `goods[${i}].tnvedCode`, section: 'goods' })" />
 
       <section
