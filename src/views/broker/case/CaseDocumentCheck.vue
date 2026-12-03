@@ -17,7 +17,7 @@ import { cn } from '@/ui/cn'
 import DocCheckLegacyView from './DocCheckLegacyView.vue'
 import {
   conflictsOf, conflictValueKind, dtSectionOf, groupConflictValues, groupDocValues, pageOf, partLabel, pickShown, rootDeclarations,
-  rowsOf, sourceByDisplayName, type DocCheckDtRef,
+  rowsOf, singleSourceMatch, sourceByDisplayName, type DocCheckDtRef,
 } from './docCheckModel'
 import { useDocCheckFormat } from './useDocCheckFormat'
 import { extractionRefusalText } from '@/utils/uploadLimits'
@@ -72,8 +72,9 @@ const shown = computed(() => [...picked.value.perDt, ...(picked.value.noDt ? [pi
 const countersOf = (c: DocumentCheck) => [
   { key: 'fix', n: c.fixCount ?? 0, tone: 'danger' as const },
   { key: 'manual', n: c.manualCount ?? 0, tone: 'wait' as const },
-  { key: 'match', n: c.matchCount ?? 0, tone: 'neutral' as const },
-]
+  { key: 'single', n: singleRows(c).length, tone: 'wait' as const },
+  { key: 'match', n: Math.max(0, (c.matchCount ?? 0) - singleRows(c).length), tone: 'neutral' as const },
+].filter((k) => k.key !== 'single' || k.n > 0)
 const unresolved = computed(() => shown.value.some((c) => c.unresolved))
 /**
  * Хоть одно поле сравнено (совпало или разошлось) — тогда не «Не удалось сверить», а мягкая пометка о нераспознанном
@@ -203,6 +204,10 @@ const shipmentText = (c: DocumentCheck, g: NonNullable<DocumentCheck['shipment']
 
 // ── Исправить в ДТ ──
 const fixRows = (c: DocumentCheck) => rowsOf(c, 'fix', false)
+function singleRows(c: DocumentCheck) { return rowsOf(c, 'match').filter(singleSourceMatch) }
+const matchRows = (c: DocumentCheck) => rowsOf(c, 'match').filter((r) => !singleSourceMatch(r))
+const singleFile = (r: DocumentCheckRow) => r.documents.find((d) => d.fileName && d.value)?.fileName ?? ''
+
 const fixConflicts = (c: DocumentCheck) => conflictsOf(c, false)
 const accepted = (c: DocumentCheck) => [...rowsOf(c, 'fix', true), ...conflictsOf(c, true)]
 const groups = (r: DocumentCheckRow) => groupDocValues(r.documents, (v) => f.fmt(v, r).toUpperCase())
@@ -567,8 +572,20 @@ const linkBtn = 'inline-flex h-7 items-center gap-1.5 rounded-field px-2.5 text-
         </p>
       </div>
 
-      <!-- 4. Совпадает — свёрнуто -->
-      <div v-if="rowsOf(c, 'match').length" class="mt-3" data-doccheck-block="match">
+      <!-- 4а. Совпадает, но только с одним файлом: не подтверждено (ДТ заполнена из него же) — видно сразу -->
+      <div v-if="singleRows(c).length" class="mt-3" data-doccheck-block="single">
+        <p class="m-0 text-[13px] font-semibold text-gold-ink">{{ t('docCheck.block.singleTitle', { n: singleRows(c).length }) }}</p>
+        <ul role="list" class="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 text-[13px]" data-doccheck-single>
+          <li v-for="r in singleRows(c)" :key="r.field" class="[overflow-wrap:anywhere]" :data-doccheck-single-row="r.field">
+            <span class="text-ink-3">{{ f.rowLabel(r) }}:</span> <span class="font-medium text-ink">{{ f.fmt(r.declarationValue ?? r.documents[0]?.value, r) }}</span>
+            <span :class="quiet"> — {{ singleFile(r) }}</span>
+          </li>
+        </ul>
+        <p :class="cn(quiet, 'm-0 mt-1')">{{ t('docCheck.block.singleHint') }}</p>
+      </div>
+
+      <!-- 4. Совпадает (подтверждено двумя файлами) — свёрнуто -->
+      <div v-if="matchRows(c).length" class="mt-3" data-doccheck-block="match">
         <button
           type="button"
           :aria-expanded="!!open[`match:${c.id}`]"
@@ -577,10 +594,10 @@ const linkBtn = 'inline-flex h-7 items-center gap-1.5 rounded-field px-2.5 text-
           @click="toggle(`match:${c.id}`)"
         >
           <PhCaretDown :size="13" :class="cn('transition-transform motion-reduce:transition-none', open[`match:${c.id}`] && 'rotate-180')" aria-hidden="true" />
-          {{ t('docCheck.block.matchTitle', { n: rowsOf(c, 'match').length }) }}
+          {{ t('docCheck.block.matchTitle', { n: matchRows(c).length }) }}
         </button>
         <ul v-if="open[`match:${c.id}`]" role="list" class="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 text-[13px]" data-doccheck-match>
-          <li v-for="r in rowsOf(c, 'match')" :key="r.field" class="[overflow-wrap:anywhere]">
+          <li v-for="r in matchRows(c)" :key="r.field" class="[overflow-wrap:anywhere]">
             <span class="text-ink-3">{{ f.rowLabel(r) }}:</span> <span class="font-medium text-ink">{{ f.fmt(r.declarationValue ?? r.documents[0]?.value, r) }}</span>
           </li>
         </ul>

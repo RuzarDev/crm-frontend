@@ -33,7 +33,8 @@ const rows: DocumentCheckRow[] = [
   row({ field: 'sender', result: 'checkName', box: '2', declarationValue: 'ТОО ТЕСТ',
     documents: [{ value: 'TEST LLP', fileName: 'invoice.xlsx', kind: 'invoice', result: 'checkName' }] }),
   row({ field: 'currency', result: 'match', box: '22', declarationValue: 'CNY',
-    documents: [{ value: 'CNY', fileName: 'invoice.xlsx', kind: 'invoice', result: 'match' }] }),
+    documents: [{ value: 'CNY', fileName: 'invoice.xlsx', kind: 'invoice', result: 'match' },
+      { value: 'CNY', fileName: 'packing.xlsx', kind: 'packing', result: 'match' }] }),
 ]
 
 const check = (p: Partial<DocumentCheck> = {}): DocumentCheck => ({
@@ -114,6 +115,30 @@ describe('CaseDocumentCheck (новый вид)', () => {
     expect(w.find('[data-doccheck-match]').exists()).toBe(false)
     await w.get('[data-doccheck-match-toggle]').trigger('click')
     expect(w.get('[data-doccheck-match]').text()).toContain('Валюта: CNY')
+  })
+
+  it('«Совпадает» только с одним файлом — отдельно и видно сразу: ДТ сверена с тем же прочтением, из которого заполнена', async () => {
+    const c = check()
+    c.rows = [
+      ...c.rows!,
+      row({ field: 'gross', result: 'match', box: '35', declarationValue: '1200',
+        documents: [{ value: '1200', fileName: 'packing.xlsx', kind: 'packing', result: 'match' }] }),
+      // Сложенные части поставки — не подтверждение, хотя файлов два.
+      row({ field: 'net', result: 'match', box: '38', declarationValue: '1100', documentsNote: 'docsSum:2',
+        documents: [{ value: '600', fileName: 'invoice.xlsx', kind: 'invoice', result: 'match' }, { value: '500', fileName: 'packing.xlsx', kind: 'packing', result: 'match' }] }),
+    ]
+    c.matchCount = 3
+    api.list.mockResolvedValue([c])
+    await mountIt()
+    expect(w.findAll('[data-doccheck-counter]').map((x) => x.text())).toContain('Один документ — 2')
+    expect(w.findAll('[data-doccheck-counter]').map((x) => x.text())).toContain('Совпадает — 1')
+    const single = w.get('[data-doccheck-block="single"]')
+    expect(single.find('[data-doccheck-single-row="gross"]').text()).toContain('packing.xlsx')
+    expect(single.find('[data-doccheck-single-row="net"]').exists()).toBe(true)
+    expect(single.find('[data-doccheck-single-row="currency"]').exists()).toBe(false)
+    await w.get('[data-doccheck-match-toggle]').trigger('click')
+    expect(w.get('[data-doccheck-match]').text()).toContain('Валюта: CNY')
+    expect(w.get('[data-doccheck-match]').text()).not.toContain('1200')
   })
 
   it('«Исключить из сверки», «В ДТ верно», «Проверил», «Поставить в ДТ» — запросы с ключом и отпечатком', async () => {

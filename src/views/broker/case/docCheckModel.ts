@@ -59,6 +59,22 @@ export function pickShown(checks: readonly DocumentCheck[], declarations: readon
 export const rowsOf = (c: DocumentCheck, section: DocumentCheckRow['section'], marked?: boolean): DocumentCheckRow[] =>
   (c.rows ?? []).filter((r) => (r.section ?? sectionOf(r.result)) === section && (marked == null || !!r.mark === marked))
 
+/**
+ * «Совпадает» подтверждено, только если значение совпало в двух разных файлах (03.12.2026). ДТ заполняют из тех же
+ * документов, поэтому совпадение ДТ с одним файлом — это сверка значения с самим собой: прочитано неверно — «совпадает»
+ * всё равно. Замер на проде 03.12: каждое ключевое значение примерно в половине заявок прочитано из одного файла.
+ * Сложенные части поставки (docsSum) — тоже не подтверждение. Старые сверки без файлов (fileName null) не различаем.
+ */
+export const confirmedByFiles = (r: DocumentCheckRow): boolean => {
+  if (r.documentsNote?.startsWith('docsSum')) return false
+  const files = new Set(r.documents.filter((d) => d.fileName && d.value && (d.result ?? 'match') === 'match').map((d) => d.fileName))
+  return files.size >= 2
+}
+
+/** Строка «Совпадает», но значение есть только в одном файле — показываем отдельно, без отметок. */
+export const singleSourceMatch = (r: DocumentCheckRow): boolean =>
+  r.documents.some((d) => d.fileName) && !confirmedByFiles(r)
+
 /** Раздел по итогу строки — если сервер старый и раздела не прислал. */
 export const sectionOf = (result: DocumentCheckRow['result']): NonNullable<DocumentCheckRow['section']> =>
   result === 'mismatch' || result === 'docsDiffer' ? 'fix' : result === 'match' ? 'match' : 'manual'
