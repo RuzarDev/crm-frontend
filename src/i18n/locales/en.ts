@@ -923,6 +923,7 @@ export default {
             },
           },
                     manualTitle: 'Differs from documents', isManual: 'The form has a different value',
+                    hints: { title: 'You usually correct for this shipper', count: 'Usually corrected: {n}', item: 'corrected in {changed} of {total} past PIs', examples: 'was → became: {list}', empty: 'empty', grouped: 'Goods (merged by code)', groupedExamples: 'items was → became: {list}', lead: 'From past submitted PIs of this shipper: what document recognition gave and what you submitted. Values differ between shipments — check the field yourself.' },
           title: 'Check against documents',
           confirmed: 'Confirmed: {n}', single: 'Check: {n}', conflict: 'Mismatch: {n}', manual: 'Differs from documents: {n}',
           isConfirmed: 'Confirmed by two sources', isSingle: 'Single source — please check', isConflict: 'Sources disagree',
