@@ -72,6 +72,7 @@ import { DT_ROUTE, sectionForReadinessItem, type DtSectionKey } from './dtSectio
 import { isDetachedSplitPart, isLiveSplitPart, splitExportWarning } from '@/views/broker/case/declarations'
 import { useDtForm } from './useDtForm'
 import { originForGoods, specialCountryKey } from './originCountry'
+import { partsHints } from '../autoTransit/td/partsCheck'
 import { useDtPayments } from './useDtPayments'
 import { useDtRates } from './useDtRates'
 import { useDtReadiness, type DtReadinessItem } from './useDtReadiness'
@@ -349,9 +350,17 @@ const obligationWarningItems = computed<DtReadinessItem[]>(() => obligationWarni
   const goodsIndex = w.kind === 'noDoc' ? w.goodsIndex : null
   return { text, graph: '44', goodsIndex, section: sectionForReadinessItem({ text, graph: '44', goodsIndex }), fromXml: false }
 }))
+// Классификация запчастей (03.12.2026, как в ПИ авто-транзита): 8708 у болта, фильтра, клапана… — примечание 2 к разд. XVII
+// ТН ВЭД ЕАЭС. Только предупреждение, решение за декларантом.
+const PC = 'broker.autoTransit.td.checks.parts'
+const partsWarningItems = computed<DtReadinessItem[]>(() => partsHints(form.goodsItems).map((h) => {
+  const text = `${t(`${PC}.item`, { n: h.index + 1, code: h.code })} «${h.description}» — ${t(`${PC}.rule.${h.rule}`)} ${t(`${PC}.expected`, { code: h.expected })}`
+  return { text, graph: '33', goodsIndex: h.index, section: sectionForReadinessItem({ text, graph: '33', goodsIndex: h.index }), fromXml: false }
+}))
 const panelWarnings = computed<DtReadinessItem[]>(() => [
   ...readiness.warnings.value.filter((i) => !(i.text.includes('D0122') && i.text.includes('08999'))),
   ...obligationWarningItems.value,
+  ...partsWarningItems.value,
 ])
 const marks = computed(() => {
   const bySection: Partial<Record<DtSectionKey, number>> = {}
