@@ -422,6 +422,24 @@ export interface TotalsCheck { places: TotalsPair; grossKg: TotalsPair; value: T
 /** Пункт «Не заполнено»: key — путь поля (goods[2].tnvedCode), section — ключ раздела (SectionKey). */
 export interface DeclarationMissing { key: string; section: string }
 
+/** Сверка поля ПИ (03.12.2026): подтверждено двумя независимыми источниками, один источник или источники расходятся. */
+export type FieldCheckStatus = 'confirmed' | 'single' | 'conflict'
+export interface FieldCheckSource {
+  /** cmr | invoice | packing | document | party (карточка партии) | goods (сумма по товарам). */
+  source: string
+  value: string | null
+  file?: string | null
+}
+export interface FieldCheck {
+  /** Ключ поля, как в missing: transit.totalValue, doc44.invoice.number, organizations.consignee… */
+  field: string
+  status: FieldCheckStatus
+  /** Значение, подставленное из документов (если в форме другое — поле изменено вручную). */
+  value: string | null
+  sources: FieldCheckSource[]
+  note?: string | null
+}
+
 export interface DeclarationResponse {
   /** ТД не сохранялась: data собрана из машины и партии, в базе ничего нет. */
   isDraft: boolean
@@ -439,6 +457,8 @@ export interface DeclarationResponse {
   totalsCheck?: TotalsCheck | null
   /** Общая ПИ (01.12.2026): у главной — машины группы (главная первой); иначе []. Старый сервер не шлёт. */
   group?: GroupMember[]
+  /** Сверка полей по последнему разбору документов партии (03.12.2026); разбора нет или старый сервер — нет. */
+  checks?: FieldCheck[]
   /** У главной — файлы машин присоединённых партий (для «Заполнить из документов»); иначе []. */
   groupFiles?: GroupFile[]
 }
@@ -509,6 +529,8 @@ export interface FromDocumentsResult {
   documentsCheck: DocumentsCheck
   /** Товары без кода в документах, для которых Zircon AI предполагает код (index — в data.goods, 27.11.2026). Старый сервер — нет. */
   hsGuesses?: { index: number; code: string }[]
+  /** Сверка полей шапки (03.12.2026); старый сервер — нет. */
+  checks?: FieldCheck[]
 }
 
 /** Сколько ждать разбор: сервис Zircon AI отвечает до ~220 с, файлы уже на сервере. */

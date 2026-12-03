@@ -906,7 +906,22 @@ export default {
         },
       },
       td: {
-        group: {
+        checks: {
+          manualTitle: 'Құжаттардан өзгеше', isManual: 'Формада басқа мән',
+          title: 'Құжаттармен салыстыру',
+          confirmed: 'Расталды: {n}', single: 'Тексеріңіз: {n}', conflict: 'Сәйкес емес: {n}', manual: 'Құжаттардан өзгеше: {n}',
+          isConfirmed: 'Екі дереккөзбен расталды', isSingle: 'Бір дереккөз — тексеріңіз', isConflict: 'Дереккөздер сәйкес емес',
+          confirmedList: 'Расталды: {list}.',
+          hint: 'Расталды — мән екі түрлі құжатта немесе құжат пен партия карточкасында сәйкес келді. Тауарлар сомасы тек сәйкессіздікті көрсетеді.',
+          show: 'Көрсету', hide: 'Жию',
+          source: { cmr: 'CMR', invoice: 'инвойс', packing: 'қаптама парағы', document: 'құжат', party: 'партия карточкасы', goods: 'тауарлар сомасы' },
+          fields: {
+            'transit_totalValue': 'Жалпы құны', 'transit_grossWeightKg': 'Жалпы брутто', 'transit_cargoPlacesCount': 'Жалпы орын саны',
+            'transit_docCurrencyCode': 'Құжат валютасы', 'doc44_invoice_number': 'Инвойс нөмірі', 'doc44_invoice_date': 'Инвойс күні',
+            'organizations_consignee': 'Алушының БСН', 'organizations_consignor': 'Жөнелтуші',
+          },
+        },
+                group: {
           title: 'ПИ-дегі көліктер: {n}',
           lead: 'басты',
           share: 'орын {places} · {kg} кг · {value}',

@@ -34,6 +34,8 @@ import KedenGoodsModal from './KedenGoodsModal.vue'
 import { conflictKey, documentsMismatch, wouldReplaceGoods, type DocCheckRow, type GoodsMode, type PartyClash } from './fromDocs'
 import TdNav from './TdNav.vue'
 import TdSectionMain from './TdSectionMain.vue'
+import FieldChecksPanel from './FieldChecksPanel.vue'
+import { checkViews } from './fieldChecks'
 import TdSectionVehicles from './TdSectionVehicles.vue'
 import { TD_SECTIONS, copyWouldReplace, dataToDraft, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
@@ -67,6 +69,17 @@ watch(() => (route.name === PAGE_ROUTE ? [route.params.id, route.params.partyId]
 
 const td = useTd(() => truckId.value, () => partyId.value)
 const { draft, auto, response, readOnly, isDraft, missing, loading, notFound, loadError, reloading, saving, saveError, dirty, changed, totals } = td
+// Сверка полей (03.12.2026): статусы с учётом текущей формы (изменённое вручную — без статуса).
+const checks = computed(() => checkViews(td.checks.value, draft))
+/** К полю из сводки сверки: те же разделы и якоря, что у «Не заполнено». */
+const goToCheck = (field: string) => {
+  if (field.startsWith('doc44.invoice.')) {
+    const i = draft.doc44.findIndex((d) => d.docTypeCode?.trim() === '04021')
+    return goToMissing({ key: `doc44[${Math.max(i, 0)}].${field.endsWith('.number') ? 'docNumber' : 'docDate'}`, section: 'doc44' })
+  }
+  if (field.startsWith('organizations.')) return goToMissing({ key: field, section: 'organizations' })
+  return goToMissing({ key: field, section: 'main' })
+}
 const sectionDomId = (key: TdSectionKey): string => `sec-${key}`
 // Плашка сохранения подписывает разделы ключами broker.transitRecord.sections.* (vehicles там тоже есть).
 const changedKeys = computed(() => changed.value as SectionKey[])
@@ -372,6 +385,7 @@ const applyFromDocs = async (r: FromDocumentsResult, mode: GoodsMode): Promise<b
     if (!ok) return false
   }
   const clashes = td.applyFromDocuments(r.data, mode)
+  td.checks.value = r.checks ?? []
   // Догадки кода Zircon AI у товаров без кода (27.11.2026) — первой строкой замечаний, в графу не подставляются.
   const guess = hsGuessText(hsGuessesFromAutoTransit(r), t)
   const report: FromDocsReport = {
@@ -576,6 +590,8 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         <p class="m-0 text-xs text-muted">{{ t(`${T}.group.hint`) }}</p>
       </section>
 
+      <FieldChecksPanel :views="checks" @go="goToCheck" />
+
       <section
         v-if="fromDocsReport?.mismatch.length"
         role="alert"
@@ -646,7 +662,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         <TdNav :draft="draft" :auto="auto" :sections="TD_SECTIONS" :label="t(`${T}.navLabel`)" />
         <div class="flex min-w-0 flex-col gap-[18px]">
           <div class="flex min-w-0 flex-col gap-[18px]" data-td-sections>
-            <TdSectionMain :draft="draft" :readonly="readOnly" />
+            <TdSectionMain :draft="draft" :readonly="readOnly" :checks="checks" />
             <SectionOrganizations :draft="draft" :readonly="readOnly" />
             <SectionCarriers :draft="draft" :readonly="readOnly" />
             <TdSectionVehicles :auto="auto" :readonly="readOnly" />

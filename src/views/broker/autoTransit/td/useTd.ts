@@ -1,5 +1,5 @@
 import { computed, nextTick, reactive, ref, shallowRef, toRaw, watch, type ComputedRef, type Ref } from 'vue'
-import { getDeclaration, saveDeclaration, type CopyMatch, type DeclarationData, type DeclarationMissing, type DeclarationResponse } from '@/api/autoTransit'
+import { getDeclaration, saveDeclaration, type CopyMatch, type DeclarationData, type DeclarationMissing, type DeclarationResponse, type FieldCheck } from '@/api/autoTransit'
 import { i18n } from '@/i18n'
 import { message } from '@/ui/message'
 import { useGoodsTotalsSync, writeGoodsTotals } from '@/views/broker/transit/record/goodsTotalsSync'
@@ -32,6 +32,8 @@ export interface Td {
   auto: AutoPart
   /** Расхождения итогов товаров (текущих правок формы) и партии; пусто — сходятся или сравнивать не с чем. */
   totals: ComputedRef<TotalsRow[]>
+  /** Сверка полей (03.12.2026): из последнего GET, после «Заполнить из документов» — из его ответа. */
+  checks: Ref<FieldCheck[]>
   load(): Promise<void>
   save(): Promise<boolean>
   reload(): Promise<void>
@@ -123,6 +125,7 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
   /** Свежий ответ; base — от чего шли текущие правки (null — заменить черновик целиком). */
   const apply = (fresh: DeclarationResponse, base: RecordDraft | null, inPlace = false, baseAuto: string | null = null) => {
     response.value = fresh
+    checks.value = fresh.checks ?? []
     saveError.value = null
     extras = dataExtras(fresh.data)
     const theirs = dataToDraft(fresh.data)
@@ -260,6 +263,7 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     return [...before, 'vehicles', ...own.filter((k) => !before.includes(k))]
   })
   const totalsRows = computed(() => totalsMismatch(response.value?.totalsCheck, draft.goods))
+  const checks = ref<FieldCheck[]>([])
 
   function readOnlyNow() { return response.value?.readOnly ?? true }
 
@@ -272,7 +276,7 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     isDraft: computed(() => response.value?.isDraft ?? false),
     missing: computed(() => response.value?.missing ?? []),
     version: computed(() => response.value?.version ?? null),
-    loading, notFound, loadError, reloading, saving, saveError, dirty, changed, auto, totals: totalsRows,
+    loading, notFound, loadError, reloading, saving, saveError, dirty, changed, auto, totals: totalsRows, checks,
     load, save, reload, revert, applyCopy: doApplyCopy, applyFromDocuments: doApplyFromDocuments,
   }
 }
