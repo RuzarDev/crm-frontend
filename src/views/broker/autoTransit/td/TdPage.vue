@@ -36,6 +36,7 @@ import TdNav from './TdNav.vue'
 import TdSectionMain from './TdSectionMain.vue'
 import FieldChecksPanel from './FieldChecksPanel.vue'
 import { checkViews } from './fieldChecks'
+import { partsHints } from './partsCheck'
 import TdSectionVehicles from './TdSectionVehicles.vue'
 import { TD_SECTIONS, copyWouldReplace, dataToDraft, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
@@ -71,6 +72,8 @@ const td = useTd(() => truckId.value, () => partyId.value)
 const { draft, auto, response, readOnly, isDraft, missing, loading, notFound, loadError, reloading, saving, saveError, dirty, changed, totals } = td
 // Сверка полей (03.12.2026): статусы с учётом текущей формы (изменённое вручную — без статуса).
 const checks = computed(() => checkViews(td.checks.value, draft))
+// Классификация запчастей (03.12.2026): 8708 у болта, фильтра, клапана… — примечание 2 к разделу XVII, только предупреждение.
+const parts = computed(() => partsHints(draft.goods))
 /** К полю из сводки сверки: те же разделы и якоря, что у «Не заполнено». */
 const goToCheck = (field: string) => {
   if (field.startsWith('doc44.invoice.')) {
@@ -590,7 +593,8 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         <p class="m-0 text-xs text-muted">{{ t(`${T}.group.hint`) }}</p>
       </section>
 
-      <FieldChecksPanel :views="checks" @go="goToCheck" />
+      <FieldChecksPanel :views="checks" :parts="parts" @go="goToCheck"
+        @go-goods="(i: number) => goToMissing({ key: `goods[${i}].tnvedCode`, section: 'goods' })" />
 
       <section
         v-if="fromDocsReport?.mismatch.length"
