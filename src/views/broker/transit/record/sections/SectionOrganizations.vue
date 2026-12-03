@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { checkAttrs, type CheckView } from '@/views/broker/autoTransit/td/fieldChecks'
 import { ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhMagnifyingGlass } from '@phosphor-icons/vue'
@@ -18,8 +19,12 @@ import { boxCtl, ctl, grid, ph, str } from './ui'
 
 // Раздел «Организации» (разбор §2.6 c): декларант / отправитель / получатель. Адрес — одной строкой.
 // «Найти по БИН» подставляет наименование, краткое наименование и адрес, только если они пусты.
-const props = defineProps<{ draft: RecordDraft; readonly: boolean }>()
-const { t } = useI18n()
+const props = defineProps<{ draft: RecordDraft; readonly: boolean; checks?: CheckView[] }>()
+// Сверка полей ПИ авто-транзита (03.12.2026): БИН получателя и наименование отправителя; у ЖД-записи checks не передаётся.
+const chk = (role: string | null, key: 'bin' | 'name') =>
+  role === 'Получатель' && key === 'bin' ? checkAttrs(props.checks, 'organizations.consignee', t, te)
+    : role === 'Отправитель' && key === 'name' ? checkAttrs(props.checks, 'organizations.consignor', t, te) : {}
+const { t, te } = useI18n()
 const tp = (key: string) => t(`broker.transitRecord.parties.${key}`)
 
 const { organizationRoles, subjectTypes } = useLocalOptions()
@@ -63,7 +68,7 @@ async function findByBin(row: ReestrOrganizationInput) {
           <ZField :label="tp('subjectType')">
             <ZSelect :value="item.subjectType" :options="subjectTypes" allow-clear :disabled="readonly" :placeholder="ph(readonly, tp('choose'))" :class="boxCtl" data-f="subjectType" @update:value="item.subjectType = str($event)" />
           </ZField>
-          <ZField :label="tp('bin')">
+          <ZField :label="tp('bin')" v-bind="chk(item.role, 'bin')">
             <div class="flex gap-2">
               <ZInput :value="item.bin" mono :maxlength="32" :disabled="readonly" :class="[ctl, 'min-w-0 flex-1']" data-f="bin" @update:value="item.bin = str($event)" />
               <ZButton
@@ -81,7 +86,7 @@ async function findByBin(row: ReestrOrganizationInput) {
               </ZButton>
             </div>
           </ZField>
-          <ZField :label="tp('name')" class="sm:col-span-2">
+          <ZField :label="tp('name')" class="sm:col-span-2" v-bind="chk(item.role, 'name')">
             <ZInput :value="item.name" :maxlength="500" :disabled="readonly" :class="ctl" data-f="name" @update:value="item.name = str($event)" />
           </ZField>
           <ZField :label="tp('shortName')">

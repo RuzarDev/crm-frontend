@@ -80,7 +80,11 @@ const goToCheck = (field: string) => {
     const i = draft.doc44.findIndex((d) => d.docTypeCode?.trim() === '04021')
     return goToMissing({ key: `doc44[${Math.max(i, 0)}].${field.endsWith('.number') ? 'docNumber' : 'docDate'}`, section: 'doc44' })
   }
-  if (field.startsWith('organizations.')) return goToMissing({ key: field, section: 'organizations' })
+  if (field.startsWith('organizations.')) {
+    const role = field === 'organizations.consignee' ? 'Получатель' : 'Отправитель'
+    const i = draft.organizations.findIndex((o) => o.role?.trim() === role)
+    return goToMissing({ key: i < 0 ? field : `organizations[${i}].${field === 'organizations.consignee' ? 'bin' : 'name'}`, section: 'organizations' })
+  }
   return goToMissing({ key: field, section: 'main' })
 }
 const sectionDomId = (key: TdSectionKey): string => `sec-${key}`
@@ -667,12 +671,12 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         <div class="flex min-w-0 flex-col gap-[18px]">
           <div class="flex min-w-0 flex-col gap-[18px]" data-td-sections>
             <TdSectionMain :draft="draft" :readonly="readOnly" :checks="checks" />
-            <SectionOrganizations :draft="draft" :readonly="readOnly" />
+            <SectionOrganizations :draft="draft" :readonly="readOnly" :checks="checks" />
             <SectionCarriers :draft="draft" :readonly="readOnly" />
             <TdSectionVehicles :auto="auto" :readonly="readOnly" />
             <SectionSeals :draft="draft" :readonly="readOnly" />
             <SectionGoods :draft="draft" :readonly="readOnly" workbook />
-            <SectionDoc44 :draft="draft" :readonly="readOnly" />
+            <SectionDoc44 :draft="draft" :readonly="readOnly" :checks="checks" />
             <SectionPackaging :draft="draft" :readonly="readOnly" />
             <SectionPreceding :draft="draft" :readonly="readOnly" />
             <SectionGuarantees :draft="draft" :readonly="readOnly" with-basis />

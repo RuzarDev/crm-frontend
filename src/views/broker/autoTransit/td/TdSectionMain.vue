@@ -11,7 +11,7 @@ import type { ReestrTransitFields } from '@/types/api'
 import type { RecordDraft } from '@/views/broker/transit/record/recordModel'
 import { useLocalOptions } from '@/views/broker/transit/record/sections/localOptions'
 import RecordSection from '@/views/broker/transit/record/sections/RecordSection.vue'
-import { fieldStatus, type CheckView } from './fieldChecks'
+import { checkAttrs, type CheckView } from './fieldChecks'
 import { departureOfficeTooLong, departureOfficeValue, useRecordRefs } from '@/views/broker/transit/record/sections/refs'
 import { boxCtl, ctl, grid, ph, str } from '@/views/broker/transit/record/sections/ui'
 
@@ -21,14 +21,7 @@ import { boxCtl, ctl, grid, ph, str } from '@/views/broker/transit/record/sectio
 // (broker.transitRecord.main.*), справочники — тем же загрузчиком страницы (useRecordRefs). SectionMain не менять.
 const props = defineProps<{ draft: RecordDraft; readonly: boolean; checks?: CheckView[] }>()
 // Сверка полей итогов (03.12.2026): расходится — красным, один источник — жёлтым, подтверждено — серой подсказкой.
-const C = 'broker.autoTransit.td.checks'
-const chk = (field: string) => {
-  const v = props.checks?.find((c) => c.field === field && !c.manual)
-  if (!v) return {}
-  const sources = v.sources.map((s) => `${te(`${C}.source.${s.source}`) ? t(`${C}.source.${s.source}`) : s.source}: ${s.value ?? '—'}`).join(' · ')
-  const head = v.status === 'confirmed' ? t(`${C}.isConfirmed`) : v.status === 'conflict' ? t(`${C}.isConflict`) : t(`${C}.isSingle`)
-  return { validateStatus: fieldStatus(v.status), help: `${head}${v.note ? `. ${v.note}` : ''} — ${sources}`, 'data-check': v.status }
-}
+const chk = (field: string) => checkAttrs(props.checks, field, t, te)
 const { t, te } = useI18n()
 const tr = (key: string) => t(`broker.transitRecord.main.${key}`)
 
