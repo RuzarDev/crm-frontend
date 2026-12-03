@@ -37,6 +37,7 @@ import TdSectionMain from './TdSectionMain.vue'
 import FieldChecksPanel from './FieldChecksPanel.vue'
 import { checkViews } from './fieldChecks'
 import { partsHints } from './partsCheck'
+import { groupPreview } from './goodsGroup'
 import TdSectionVehicles from './TdSectionVehicles.vue'
 import { TD_SECTIONS, copyWouldReplace, dataToDraft, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
@@ -74,6 +75,19 @@ const { draft, auto, response, readOnly, isDraft, missing, loading, notFound, lo
 const checks = computed(() => checkViews(td.checks.value, draft))
 // Классификация запчастей (03.12.2026): 8708 у болта, фильтра, клапана… — примечание 2 к разделу XVII, только предупреждение.
 const parts = computed(() => partsHints(draft.goods))
+// «Сгруппировать по коду» (03.12.2026): строки с одним кодом, страной, валютой и единицей → одна позиция ПИ.
+const groupable = computed(() => groupPreview(draft.goods))
+const groupGoods = async () => {
+  const p = groupable.value
+  if (!p.lines) return
+  const ok = await confirm({
+    title: t(`${T}.group.goodsTitle`),
+    content: t(`${T}.group.goodsText`, { lines: p.lines, positions: p.positions }),
+    okText: t(`${T}.group.goodsOk`),
+    cancelText: t(`${T}.fromDocs.cancel`),
+  })
+  if (ok) td.groupGoods()
+}
 /** К полю из сводки сверки: те же разделы и якоря, что у «Не заполнено». */
 const goToCheck = (field: string) => {
   if (field.startsWith('doc44.invoice.')) {
@@ -675,7 +689,13 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
             <SectionCarriers :draft="draft" :readonly="readOnly" />
             <TdSectionVehicles :auto="auto" :readonly="readOnly" />
             <SectionSeals :draft="draft" :readonly="readOnly" />
-            <SectionGoods :draft="draft" :readonly="readOnly" workbook />
+            <SectionGoods :draft="draft" :readonly="readOnly" workbook>
+              <template #actions-lead>
+                <ZButton v-if="groupable.lines" variant="ghost" class="max-sm:h-11" data-goods-group @click="groupGoods">
+                  {{ t(`${T}.group.goodsButton`, { n: groupable.lines }) }}
+                </ZButton>
+              </template>
+            </SectionGoods>
             <SectionDoc44 :draft="draft" :readonly="readOnly" :checks="checks" />
             <SectionPackaging :draft="draft" :readonly="readOnly" />
             <SectionPreceding :draft="draft" :readonly="readOnly" />
