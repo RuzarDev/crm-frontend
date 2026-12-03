@@ -1369,7 +1369,16 @@ export default {
         },
       },
       settings: {
-        title: 'Auto transit',
+        report: {
+          title: 'Document recognition quality', days: 'Last {n} days', copy: 'Copy for the developer', copied: 'Report copied',
+          hint: 'What Zircon AI filled in and what the declarant submitted in the PI («PI submitted»). Numbers only, no names or document numbers — safe to share with the developer.',
+          loading: 'Calculating…', error: 'Could not load the report', empty: 'No submitted PIs with recognized documents for this period.',
+          parties: 'Batches in the report: {n}',
+          col: { field: 'Field', same: 'Matched', changed: 'Corrected', added: 'Added', removed: 'Removed' },
+          fields: { transit_departureCountryCode: 'Country of departure', doc44_cmr_number: 'CMR number' },
+          goods: 'Goods: item count matched in {same} of {parties} batches; codes (6 digits) — {found} of {codes} ({pct}).',
+        },
+                title: 'Auto transit',
         lead: 'What a new PI gets by default: guarantee and box 44 documents. Fill in your own company data — none is built into the code.',
         readOnly: 'Settings are changed by a manager with the “Auto transit: manage” right.',
         loadError: 'Could not load the settings.',

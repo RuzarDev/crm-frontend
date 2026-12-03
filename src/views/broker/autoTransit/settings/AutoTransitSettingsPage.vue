@@ -19,6 +19,7 @@ import { useAuthStore } from '@/stores/auth'
 import { message } from '@/ui/message'
 import type { ZOption } from '@/ui/options'
 import { fieldErrorsOf } from '../truck/useTruck'
+import ExtractionReport from './ExtractionReport.vue'
 import { useLocalOptions } from '@/views/broker/transit/record/sections/localOptions'
 
 // «Настройки → Авто-транзит» (очередь 3, спека 2026-11-25, 4.4): что черновик новой ПИ подставляет сам —
@@ -326,5 +327,7 @@ const deleteBtn = 'inline-flex size-9 shrink-0 cursor-pointer items-center justi
         </ul>
       </div>
     </section>
+
+    <ExtractionReport v-if="canEdit" />
   </div>
 </template>
