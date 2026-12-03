@@ -8,6 +8,7 @@ import {
   TD_SECTIONS, applyCopy, dataExtras, dataToAuto, dataToDraft, draftToData, totalsMismatch, type AutoPart, type TdSectionKey, type TotalsRow,
 } from './tdModel'
 import { mergeFromDocuments, type GoodsMode, type PartyClash } from './fromDocs'
+import { groupGoodsByCode } from './goodsGroup'
 
 /** Почему ТД не сохранилась — ключ broker.autoTransit.td.error.*. invalid — 400 «данные не читаются» / нет версии. */
 export type TdSaveError = 'conflict' | 'submitted' | 'archived' | 'tooLarge' | 'invalid' | 'forbidden' | 'unknown'
@@ -48,6 +49,8 @@ export interface Td {
    * не сохраняет. Возвращает стороны документа, которые не совпали со сторонами формы (форма не тронута).
    */
   applyFromDocuments(data: Partial<DeclarationData>, mode: GoodsMode): PartyClash[]
+  /** Сгруппировать товары по коду (03.12.2026); число позиций (гр. 5) — по новому списку, итоги не меняются. */
+  groupGoods(): void
 }
 
 const statusOf = (e: unknown): number | undefined => (e as { response?: { status?: number } })?.response?.status
@@ -247,6 +250,13 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     return merged.partyClashes
   }
 
+  const doGroupGoods = () => {
+    if (readOnlyNow()) return
+    const next = { ...plain(draft), goods: groupGoodsByCode(draft.goods) }
+    setDraft(next, true)
+    writeGoodsTotals(draft.goods, draft.transit, ['items'])
+  }
+
   const draftJson = computed(() => JSON.stringify(draft))
   const autoDirty = computed(() => autoSnap.value !== null && JSON.stringify(auto) !== autoSnap.value)
   const dirty = computed(() => (snapshot.value !== null && draftJson.value !== snapshot.value) || autoDirty.value)
@@ -277,6 +287,6 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     missing: computed(() => response.value?.missing ?? []),
     version: computed(() => response.value?.version ?? null),
     loading, notFound, loadError, reloading, saving, saveError, dirty, changed, auto, totals: totalsRows, checks,
-    load, save, reload, revert, applyCopy: doApplyCopy, applyFromDocuments: doApplyFromDocuments,
+    load, save, reload, revert, applyCopy: doApplyCopy, applyFromDocuments: doApplyFromDocuments, groupGoods: doGroupGoods,
   }
 }
