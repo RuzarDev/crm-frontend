@@ -906,7 +906,22 @@ export default {
         },
       },
       td: {
-        group: {
+        checks: {
+          manualTitle: 'Differs from documents', isManual: 'The form has a different value',
+          title: 'Check against documents',
+          confirmed: 'Confirmed: {n}', single: 'Check: {n}', conflict: 'Mismatch: {n}', manual: 'Differs from documents: {n}',
+          isConfirmed: 'Confirmed by two sources', isSingle: 'Single source — please check', isConflict: 'Sources disagree',
+          confirmedList: 'Confirmed: {list}.',
+          hint: 'Confirmed means the value matched in two different documents, or in a document and the batch card. The goods total only reveals a mismatch.',
+          show: 'Show', hide: 'Collapse',
+          source: { cmr: 'CMR', invoice: 'invoice', packing: 'packing list', document: 'document', party: 'batch card', goods: 'goods total' },
+          fields: {
+            'transit_totalValue': 'Total value', 'transit_grossWeightKg': 'Total gross weight', 'transit_cargoPlacesCount': 'Total packages',
+            'transit_docCurrencyCode': 'Document currency', 'doc44_invoice_number': 'Invoice number', 'doc44_invoice_date': 'Invoice date',
+            'organizations_consignee': 'Consignee BIN', 'organizations_consignor': 'Consignor',
+          },
+        },
+                group: {
           title: 'Trucks in the PI: {n}',
           lead: 'lead',
           share: '{places} packages · {kg} kg · {value}',

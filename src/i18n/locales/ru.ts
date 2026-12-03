@@ -911,7 +911,22 @@ export default {
         },
       },
       td: {
-        group: {
+        checks: {
+          manualTitle: 'Отличается от документов', isManual: 'В форме другое значение',
+          title: 'Сверка с документами',
+          confirmed: 'Подтверждено: {n}', single: 'Проверьте: {n}', conflict: 'Расходится: {n}', manual: 'Отличается от документов: {n}',
+          isConfirmed: 'Подтверждено двумя источниками', isSingle: 'Один источник — проверьте', isConflict: 'Источники расходятся',
+          confirmedList: 'Подтверждено: {list}.',
+          hint: 'Подтверждено — значение совпало в двух разных документах или в документе и карточке партии. Сумма по товарам только выявляет расхождение.',
+          show: 'Показать', hide: 'Свернуть',
+          source: { cmr: 'CMR', invoice: 'инвойс', packing: 'упаковочный', document: 'документ', party: 'карточка партии', goods: 'сумма по товарам' },
+          fields: {
+            'transit_totalValue': 'Стоимость итого', 'transit_grossWeightKg': 'Брутто итого', 'transit_cargoPlacesCount': 'Места итого',
+            'transit_docCurrencyCode': 'Валюта документа', 'doc44_invoice_number': 'Номер инвойса', 'doc44_invoice_date': 'Дата инвойса',
+            'organizations_consignee': 'БИН получателя', 'organizations_consignor': 'Отправитель',
+          },
+        },
+                group: {
           title: 'Машины в ПИ: {n}',
           lead: 'главная',
           share: 'мест {places} · {kg} кг · {value}',

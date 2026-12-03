@@ -11,6 +11,7 @@ import type { ReestrTransitFields } from '@/types/api'
 import type { RecordDraft } from '@/views/broker/transit/record/recordModel'
 import { useLocalOptions } from '@/views/broker/transit/record/sections/localOptions'
 import RecordSection from '@/views/broker/transit/record/sections/RecordSection.vue'
+import { fieldStatus, type CheckView } from './fieldChecks'
 import { departureOfficeTooLong, departureOfficeValue, useRecordRefs } from '@/views/broker/transit/record/sections/refs'
 import { boxCtl, ctl, grid, ph, str } from '@/views/broker/transit/record/sections/ui'
 
@@ -18,8 +19,17 @@ import { boxCtl, ctl, grid, ph, str } from '@/views/broker/transit/record/sectio
 // и выгрузки и без «Пост» (у партии машины нет строки реестра). Декларация, маршрут (страны, вид транспорта, место
 // погрузки и выгрузки — страной, орган назначения, транспортный документ), итоги. Подписи — общие с SectionMain
 // (broker.transitRecord.main.*), справочники — тем же загрузчиком страницы (useRecordRefs). SectionMain не менять.
-const props = defineProps<{ draft: RecordDraft; readonly: boolean }>()
-const { t } = useI18n()
+const props = defineProps<{ draft: RecordDraft; readonly: boolean; checks?: CheckView[] }>()
+// Сверка полей итогов (03.12.2026): расходится — красным, один источник — жёлтым, подтверждено — серой подсказкой.
+const C = 'broker.autoTransit.td.checks'
+const chk = (field: string) => {
+  const v = props.checks?.find((c) => c.field === field && !c.manual)
+  if (!v) return {}
+  const sources = v.sources.map((s) => `${te(`${C}.source.${s.source}`) ? t(`${C}.source.${s.source}`) : s.source}: ${s.value ?? '—'}`).join(' · ')
+  const head = v.status === 'confirmed' ? t(`${C}.isConfirmed`) : v.status === 'conflict' ? t(`${C}.isConflict`) : t(`${C}.isSingle`)
+  return { validateStatus: fieldStatus(v.status), help: `${head}${v.note ? `. ${v.note}` : ''} — ${sources}`, 'data-check': v.status }
+}
+const { t, te } = useI18n()
 const tr = (key: string) => t(`broker.transitRecord.main.${key}`)
 
 const refs = useRecordRefs()
@@ -144,16 +154,16 @@ const officeError = computed(() => departureOfficeTooLong(props.draft.transit.de
           <ZField :label="tr('goodsQuantity')">
             <ZNumber :value="draft.transit.goodsQuantity" :min="0" :precision="0" :disabled="readonly" :class="ctl" data-f="goodsQuantity" @update:value="setT('goodsQuantity', $event)" />
           </ZField>
-          <ZField :label="tr('cargoPlaces')">
+          <ZField :label="tr('cargoPlaces')" v-bind="chk('transit.cargoPlacesCount')">
             <ZNumber :value="draft.transit.cargoPlacesCount" :min="0" :precision="0" :disabled="readonly" :class="ctl" data-f="cargoPlacesCount" @update:value="setT('cargoPlacesCount', $event)" />
           </ZField>
-          <ZField :label="tr('grossWeight')">
+          <ZField :label="tr('grossWeight')" v-bind="chk('transit.grossWeightKg')">
             <ZNumber :value="draft.transit.grossWeightKg" :min="0" :disabled="readonly" :class="ctl" data-f="grossWeightKg" @update:value="setT('grossWeightKg', $event)" />
           </ZField>
-          <ZField :label="tr('totalValue')">
+          <ZField :label="tr('totalValue')" v-bind="chk('transit.totalValue')">
             <ZNumber :value="draft.transit.totalValue" :min="0" :disabled="readonly" :class="ctl" data-f="totalValue" @update:value="setT('totalValue', $event)" />
           </ZField>
-          <ZField :label="tr('docCurrency')">
+          <ZField :label="tr('docCurrency')" v-bind="chk('transit.docCurrencyCode')">
             <ZSelect :value="draft.transit.docCurrencyCode" :options="currencyOptions" show-search allow-clear :disabled="readonly" :placeholder="ph(readonly, tr('choose'))" :class="boxCtl" data-f="docCurrencyCode" @update:value="setStr('docCurrencyCode', $event)" />
           </ZField>
         </div>
