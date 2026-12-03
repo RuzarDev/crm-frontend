@@ -759,3 +759,14 @@ export const publicUploadFile = (
     ...(onProgress ? { onUploadProgress: (e: { loaded: number; total?: number }) => { if (e.total) onProgress(Math.min(1, e.loaded / e.total)) } } : {}),
   })).data)
 }
+
+/** Отчёт «разбор Zircon AI → поданная ПИ» по полям (03.12.2026), обезличенный; право autotransit.manage. */
+export interface ExtractionReportField { field: string; total: number; same: number; changed: number; added: number; removed: number }
+export interface ExtractionReport {
+  fromUtc: string
+  parties: number
+  fields: ExtractionReportField[]
+  goods: { parties: number; countSame: number; extractedItems: number; submittedItems: number; codes6Total: number; codes6Found: number }
+}
+export const getExtractionReport = async (days: number): Promise<ExtractionReport> =>
+  (await apiClient.get<ExtractionReport>('/auto-transit/extraction-report', { params: { days }, silent: true })).data
