@@ -907,7 +907,22 @@ export default {
       },
       td: {
         checks: {
-          manualTitle: 'Differs from documents', isManual: 'The form has a different value',
+          parts: {
+            count: 'Classification: {n}', title: 'Parts classification (Note 2 to Section XVII of the HS)',
+            item: 'Item {n}, code {code}:', expected: 'Usually {code}.',
+            hint: 'Such articles are not treated as vehicle parts (8708) even if intended for vehicles. Check the code; the declarant decides.',
+            rule: {
+              fastener: 'bolts, nuts, washers are parts of general use (Note 2(b) to Section XVII, Note 2(a) to Section XV).',
+              spring: 'springs and leaf springs are parts of general use (Note 2(b) to Section XVII, Note 2(b) to Section XV).',
+              seal: 'gaskets, seals and washers are classified by material (Note 2(a) to Section XVII).',
+              filter: 'filters are Chapter 84 machinery (Note 2(e) to Section XVII).',
+              bearing: 'bearings are heading 8482 (Note 2(e) to Section XVII).',
+              pump: 'pumps, compressors and fans are Chapter 84 machinery (Note 2(e) to Section XVII).',
+              valve: 'valves and taps are heading 8481 (Note 2(e) to Section XVII).',
+              electric: 'electrical equipment is Chapter 85 (Note 2(f) to Section XVII).',
+            },
+          },
+                    manualTitle: 'Differs from documents', isManual: 'The form has a different value',
           title: 'Check against documents',
           confirmed: 'Confirmed: {n}', single: 'Check: {n}', conflict: 'Mismatch: {n}', manual: 'Differs from documents: {n}',
           isConfirmed: 'Confirmed by two sources', isSingle: 'Single source — please check', isConflict: 'Sources disagree',

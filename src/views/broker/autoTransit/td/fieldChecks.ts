@@ -77,3 +77,18 @@ export function checkSummary(views: readonly CheckView[]): CheckSummary {
 /** Для ZField: расходится — ошибка (красное), один источник — предупреждение, подтверждено — обычная подсказка. */
 export const fieldStatus = (s: FieldCheckStatus): 'error' | 'warning' | '' =>
   s === 'conflict' ? 'error' : s === 'single' ? 'warning' : ''
+
+type Tr = (key: string) => string
+const C = 'broker.autoTransit.td.checks'
+
+/** Источники одной строкой: «CMR: 121 · инвойс: 120.5 · карточка партии: 120.5». */
+export const sourcesLine = (v: FieldCheck, t: Tr, te: (key: string) => boolean): string =>
+  v.sources.map((s) => `${te(`${C}.source.${s.source}`) ? t(`${C}.source.${s.source}`) : s.source}: ${s.value ?? '—'}`).join(' · ')
+
+/** Атрибуты ZField для поля со сверкой (изменённое вручную и не сверенное — без пометки). */
+export function checkAttrs(views: readonly CheckView[] | null | undefined, field: string, t: Tr, te: (key: string) => boolean) {
+  const v = views?.find((c) => c.field === field && !c.manual)
+  if (!v) return {}
+  const head = v.status === 'confirmed' ? t(`${C}.isConfirmed`) : v.status === 'conflict' ? t(`${C}.isConflict`) : t(`${C}.isSingle`)
+  return { validateStatus: fieldStatus(v.status), help: `${head}${v.note ? `. ${v.note}` : ''} — ${sourcesLine(v, t, te)}`, 'data-check': v.status }
+}
