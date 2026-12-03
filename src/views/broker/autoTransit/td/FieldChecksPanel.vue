@@ -51,9 +51,11 @@ const goHint = (h: CorrectionHint) => (h.field === GROUPED ? emit('goGoods', 0) 
       </ZButton>
     </div>
     <p class="m-0 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-sm" data-td-checks-summary>
-      <span class="text-tone-success-fg" data-td-checks-count="confirmed">{{ t(`${C}.confirmed`, { n: summary.confirmed }) }}</span>
-      <span class="text-gold-ink" data-td-checks-count="single">{{ t(`${C}.single`, { n: summary.single }) }}</span>
-      <span class="text-danger" data-td-checks-count="conflict">{{ t(`${C}.conflict`, { n: summary.conflict }) }}</span>
+      <template v-if="views.length">
+        <span class="text-tone-success-fg" data-td-checks-count="confirmed">{{ t(`${C}.confirmed`, { n: summary.confirmed }) }}</span>
+        <span class="text-gold-ink" data-td-checks-count="single">{{ t(`${C}.single`, { n: summary.single }) }}</span>
+        <span class="text-danger" data-td-checks-count="conflict">{{ t(`${C}.conflict`, { n: summary.conflict }) }}</span>
+      </template>
       <span v-if="summary.manual" class="text-muted" data-td-checks-count="manual">{{ t(`${C}.manual`, { n: summary.manual }) }}</span>
       <span v-if="hints.length" class="text-gold-ink" data-td-checks-count="hints">{{ t(`${C}.hints.count`, { n: hints.length }) }}</span>
       <span v-if="parts.length" class="text-danger" data-td-checks-count="parts">{{ t(`${C}.parts.count`, { n: parts.length }) }}</span>
@@ -108,7 +110,7 @@ const goHint = (h: CorrectionHint) => (h.field === GROUPED ? emit('goGoods', 0) 
       <p v-if="confirmed.length" class="m-0 text-xs text-muted" data-td-checks-confirmed>
         {{ t(`${C}.confirmedList`, { list: confirmed.map((v) => label(v.field)).join(', ') }) }}
       </p>
-      <p class="m-0 text-xs text-muted">{{ t(`${C}.hint`) }}</p>
+      <p v-if="views.length" class="m-0 text-xs text-muted">{{ t(`${C}.hint`) }}</p>
     </template>
   </section>
 </template>

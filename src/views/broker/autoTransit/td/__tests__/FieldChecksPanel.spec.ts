@@ -18,6 +18,8 @@ describe('панель сверки: подсказки по правкам де
     expect(places.text()).toContain('51 → 17')
     expect(places.text()).toContain('пусто → 16')
     expect(w.find('[data-td-hint="goods.grouped"]').text()).toContain('12 → 5')
+    // Сверки нет (документы этой партии не разбирались) — пустых счётчиков «0 · 0 · 0» нет.
+    expect(w.find('[data-td-checks-count="confirmed"]').exists()).toBe(false)
   })
 
   it('клик по подсказке ведёт к полю, по сводке товаров — к товарам', async () => {
