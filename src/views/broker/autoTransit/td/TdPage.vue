@@ -9,7 +9,7 @@ import ZButton from '@/components/z/ZButton.vue'
 import ZDropdown, { type ZDropdownItem } from '@/components/z/ZDropdown.vue'
 import ZEmpty from '@/components/z/ZEmpty.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
-import { blobErrorCode, downloadPartyDoc, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
+import { blobErrorCode, downloadPartyDoc, kedenDraftUrl, kedenHandoff, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
@@ -343,6 +343,31 @@ const runCopy = async (sourcePartyId: string, withGoods: boolean): Promise<CopyR
 // ---- Опись и акт осмотра (этап 3) ----
 // Файл собирает сервер из СОХРАНЁННОЙ ПИ: черновик (ни разу не сохраняли) и несохранённые правки в документ не попадут.
 const docsBlocked = computed(() => isDraft.value || dirty.value)
+
+// Черновик ПИ в КЕДЕН (04.12.2026): код передачи → новая вкладка КЕДЕН; расширение «Zircon → КЕДЕН» создаёт черновик
+// в кабинете декларанта его сессией, подписывает декларант. Уходит сохранённая ПИ — несохранённые правки не попадут.
+const kedenDraftBusy = ref(false)
+async function sendToKeden() {
+  if (!response.value || kedenDraftBusy.value) return
+  if (docsBlocked.value) {
+    message.warning(t(`${T}.kedenDraft.saveFirst`))
+    return
+  }
+  // Вкладку открываем сразу по нажатию — иначе браузер заблокирует её как всплывающее окно.
+  const tab = window.open('about:blank', '_blank')
+  kedenDraftBusy.value = true
+  try {
+    const { code } = await kedenHandoff(response.value.truck.id, response.value.party.id)
+    if (tab) tab.location.href = kedenDraftUrl(code)
+    else window.location.assign(kedenDraftUrl(code))
+    message.info(t(`${T}.kedenDraft.opened`))
+  } catch {
+    tab?.close()
+    message.error(t(`${T}.kedenDraft.failed`))
+  } finally {
+    kedenDraftBusy.value = false
+  }
+}
 const DOC_KINDS: { kind: PartyDocKind; label: string }[] = [
   { kind: 'inventory', label: 'inventory' },
   { kind: 'inspection-act', label: 'act' },
@@ -520,6 +545,15 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
             </ZButton>
           </ZDropdown>
           <ZButton :disabled="busy" class="max-sm:h-11 max-sm:w-full" data-td-keden @click="kedenOpen = true">{{ t(`${T}.kedenGoods.button`) }}</ZButton>
+          <ZButton
+            v-if="!readOnly"
+            :loading="kedenDraftBusy"
+            :disabled="busy"
+            class="max-sm:h-11 max-sm:w-full"
+            :title="t(`${T}.kedenDraft.hint`)"
+            data-td-keden-draft
+            @click="sendToKeden"
+          >{{ t(`${T}.kedenDraft.button`) }}</ZButton>
           <ZButton
             v-if="!readOnly"
             :disabled="busy"

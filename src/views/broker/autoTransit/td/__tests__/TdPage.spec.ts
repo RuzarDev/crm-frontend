@@ -7,7 +7,7 @@ import { mountWithI18n } from '@/test/mountWithI18n'
 import type { DeclarationResponse } from '@/api/autoTransit'
 import { fullData, httpError, manyGoods, response } from './tdFixture'
 
-const api = vi.hoisted(() => ({ getDeclaration: vi.fn(), saveDeclaration: vi.fn(), listCopySources: vi.fn(), getCopySource: vi.fn(), downloadPartyDoc: vi.fn(), getTruck: vi.fn() }))
+const api = vi.hoisted(() => ({ getDeclaration: vi.fn(), saveDeclaration: vi.fn(), kedenHandoff: vi.fn(), listCopySources: vi.fn(), getCopySource: vi.fn(), downloadPartyDoc: vi.fn(), getTruck: vi.fn() }))
 const dl = vi.hoisted(() => ({ saveBlob: vi.fn() }))
 vi.mock('@/ui/download', () => dl)
 vi.mock('@/api/autoTransit', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/autoTransit')>()), ...api }))
@@ -195,6 +195,36 @@ describe('TdPage', () => {
     expect(has('[data-record-section="containers"]')).toBe(false)
     await w.get('[data-td-containers-toggle]').trigger('click')
     expect(has('[data-record-section="containers"]')).toBe(true)
+  })
+
+  it('«Черновик в КЕДЕН»: сохранённая ПИ — код передачи и КЕДЕН в новой вкладке; черновик или правки — сначала сохранить', async () => {
+    const tab = { location: { href: '' }, close: vi.fn() }
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    api.kedenHandoff.mockResolvedValue({ code: 'abc/+=', expiresAtUtc: '2026-12-04T13:00:00Z' })
+    await open(response())
+    await w.get('[data-td-keden-draft]').trigger('click')
+    await settle()
+    expect(api.kedenHandoff).toHaveBeenCalledWith(response().truck.id, response().party.id)
+    expect(tab.location.href).toBe('https://keden.kgd.gov.kz/declarations/journal#zircon-pi=abc%2F%2B%3D')
+    expect(toast.info).toHaveBeenCalled()
+
+    // сбой — вкладка закрывается, ошибка видна
+    api.kedenHandoff.mockRejectedValueOnce(httpError(409, { code: 'archived' }))
+    await w.get('[data-td-keden-draft]').trigger('click')
+    await settle()
+    expect(tab.close).toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalled()
+    w.unmount()
+
+    api.kedenHandoff.mockClear()
+    openSpy.mockClear()
+    await open(response({ isDraft: true }))
+    await w.get('[data-td-keden-draft]').trigger('click')
+    await settle()
+    expect(api.kedenHandoff).not.toHaveBeenCalled()
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(toast.warning).toHaveBeenCalled()
+    openSpy.mockRestore()
   })
 
   it('ТД не найдена — пустое состояние со ссылкой к машине', async () => {

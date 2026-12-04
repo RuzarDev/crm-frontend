@@ -477,6 +477,13 @@ export type GroupFile = TruckFile & { truckId: string; plate: string }
 
 export interface DeclarationSaveBody { version: number; data: DeclarationData }
 
+/** Код передачи ПИ в КЕДЕН (10 минут): расширение «Zircon → КЕДЕН» забирает по нему данные и план черновика. */
+export interface KedenHandoff { code: string; expiresAtUtc: string }
+export const KEDEN_JOURNAL_URL = 'https://keden.kgd.gov.kz/declarations/journal'
+export const kedenHandoff = async (id: string, partyId: string): Promise<KedenHandoff> =>
+  (await apiClient.post<KedenHandoff>(`${party(id, partyId)}/keden-handoff`, null, { silentStatuses: [403, 404, 409] })).data
+export const kedenDraftUrl = (code: string): string => `${KEDEN_JOURNAL_URL}#zircon-pi=${encodeURIComponent(code)}`
+
 /** Страница сама показывает 404/403 и сбой загрузки — без общего тоста. */
 export const getDeclaration = async (id: string, partyId: string): Promise<DeclarationResponse> =>
   (await apiClient.get<DeclarationResponse>(`${party(id, partyId)}/declaration`, { silent: true })).data
