@@ -1067,6 +1067,13 @@ export default {
           templateMissing: 'The forwarding contract template is not uploaded. Upload a .docx in “Settings → Auto transit”.',
           failed: 'The document could not be generated. Refresh the page and try again.',
         },
+        kedenDraft: {
+          button: 'Draft in KEDEN',
+          hint: 'Opens KEDEN and creates a PI draft from the saved data. Requires the “Zircon → KEDEN” extension and a KEDEN sign-in with your EDS. You sign it yourself.',
+          saveFirst: 'Save the PI first: the saved version is sent to KEDEN.',
+          opened: 'KEDEN opened in a new tab — press “Create PI draft” on the Zircon panel.',
+          failed: 'Could not prepare the KEDEN handoff. Reload the page and try again.',
+        },
         kedenGoods: {
           button: 'Goods for KEDEN',
           title: 'Goods for KEDEN',
