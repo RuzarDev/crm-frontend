@@ -227,6 +227,18 @@ describe('TdPage', () => {
     openSpy.mockRestore()
   })
 
+  it('отметка «черновик в КЕДЕН»: когда, кто, ФЛК и ссылка на черновик; без отметки — нет плашки', async () => {
+    await open(response({ kedenDraft: { kedenId: '01M981N5', atUtc: '2026-12-07T10:44:00Z', by: 'Бакдаулет К.', failedSteps: 0, flkCount: 1 } }))
+    const mark = w.get('[data-td-keden-mark]')
+    expect(mark.text()).toContain('Черновик ПИ создан в КЕДЕН')
+    expect(mark.text()).toContain('Бакдаулет К.')
+    expect(mark.text()).toContain('замечаний ФЛК: 1')
+    expect(mark.get('a').attributes('href')).toBe('https://keden.kgd.gov.kz/declarations/PI/2/01M981N5/main/information')
+    w.unmount()
+    await open(response())
+    expect(has('[data-td-keden-mark]')).toBe(false)
+  })
+
   it('ТД не найдена — пустое состояние со ссылкой к машине', async () => {
     api.getDeclaration.mockRejectedValue(httpError(404))
     await router.push('/auto-transit/t1/parties/p1/td')

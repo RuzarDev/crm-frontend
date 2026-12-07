@@ -1069,6 +1069,11 @@ export default {
           failed: 'The document could not be generated. Refresh the page and try again.',
         },
         kedenDraft: {
+          mark: 'PI draft created in KEDEN {at}',
+          markFailed: 'blocks not filled: {n}',
+          markFlk: 'format check issues: {n}',
+          markFlkOk: 'format check passed',
+          markOpen: 'Open in KEDEN',
           button: 'Draft in KEDEN',
           hint: 'Opens KEDEN and creates a PI draft from the saved data. Requires the “Zircon → KEDEN” extension and a KEDEN sign-in with your EDS. You sign it yourself.',
           saveFirst: 'Save the PI first: the saved version is sent to KEDEN.',
