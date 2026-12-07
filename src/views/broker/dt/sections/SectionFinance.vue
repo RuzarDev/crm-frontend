@@ -56,7 +56,17 @@ const tf = (key: string, p?: Record<string, unknown>) => t(`broker.dt.finance.${
 const optionsOf = (code: string): ZOption[] => dedupeOptions(classifiers.options(code))
 const incoterms = computed(() => withCurrent(optionsOf('incoterms'), props.form.incoterms))
 const nature = computed(() => withCurrent(optionsOf('transaction-natures'), props.form.transactionNatureCode))
-const feature = computed(() => withCurrent(optionsOf('settlement-terms'), props.form.transactionFeatureCode))
+// Гр.24.2 (07.12.2026): особенность внешнеэкономической сделки — Приложение 4-1 к Приказу МФ РК № 259 (Приказ № 629, с
+// 09.10.2026): 01, 11–19, 21–23. Прежние коды 00…99 — способы оплаты (Приложение 4), D-Sector с 24.11 в гр.24 их не даёт:
+// такое значение видно с пояснением и просьбой выбрать новый код.
+const feature = computed(() => withCurrent(optionsOf('foreign-deal-features'), props.form.transactionFeatureCode))
+const OLD_PAYMENT_CODES = new Set(['00', '10', '20', '30', '40', '50', '60', '70', '80', '99'])
+const featureField = computed(() => {
+  const v = (props.form.transactionFeatureCode ?? '').trim()
+  if (v && OLD_PAYMENT_CODES.has(v)) return { validateStatus: 'warning' as const, help: tf('settlementOld', { value: v }) }
+  if (feature.value.unknown) return warn(true, v)
+  return { help: tf('settlementHelp') }
+})
 const currency = computed(() => withCurrent(props.currencyOptions, props.form.currency))
 const warn = (unknown: boolean, value: string | null | undefined) =>
   unknown ? { validateStatus: 'warning' as const, help: t('broker.dt.general.notInList', { value: value ?? '' }) } : {}
@@ -193,8 +203,8 @@ const grid = 'grid grid-cols-1 gap-x-4 gap-y-4 @md:grid-cols-2 @2xl:grid-cols-3'
         <ZField graph="24" data-graph="24" :label="tf('nature')" v-bind="warn(nature.unknown, form.transactionNatureCode)">
           <ZSelect :value="form.transactionNatureCode || null" :options="nature.options" show-search allow-clear :disabled="readonly" :placeholder="t('broker.dt.general.select')" popup-width="360px" @update:value="form.transactionNatureCode = str($event)" />
         </ZField>
-        <ZField graph="24" :label="tf('settlement')" v-bind="warn(feature.unknown, form.transactionFeatureCode)">
-          <ZSelect :value="form.transactionFeatureCode || null" :options="feature.options" show-search allow-clear :disabled="readonly" :placeholder="t('broker.dt.general.select')" popup-width="360px" @update:value="form.transactionFeatureCode = str($event)" />
+        <ZField graph="24" :label="tf('settlement')" v-bind="featureField" data-gr24-feature>
+          <ZSelect :value="form.transactionFeatureCode || null" :options="feature.options" show-search allow-clear :disabled="readonly" :placeholder="t('broker.dt.general.select')" popup-width="520px" @update:value="form.transactionFeatureCode = str($event)" />
         </ZField>
         <div class="flex flex-col gap-1.5" data-rate-type>
           <span class="text-[13px] font-medium text-ink-2">{{ tf('rateType') }}</span>
