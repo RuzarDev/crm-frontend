@@ -23,7 +23,7 @@ beforeEach(() => {
   useClassifiersStore().cache = {
     incoterms: [item('incoterms', 'CIF', 'Стоимость, страхование и фрахт'), item('incoterms', 'FCA', 'Франко-перевозчик')],
     'transaction-natures': [item('transaction-natures', '011', 'Купля-продажа'), item('transaction-natures', '021', 'Поставка товара')],
-    'settlement-terms': [item('settlement-terms', 'AKK', 'Аккредитив'), item('settlement-terms', 'PRE', 'Предоплата')],
+    'foreign-deal-features': [item('foreign-deal-features', '01', 'Сделки, подлежащие постановке на учет'), item('foreign-deal-features', '11', 'Сделки, на которые не распространяется учет')],
   }
 })
 
@@ -136,8 +136,17 @@ describe('SectionFinance — условия (гр. 20, 22, 23, 12, 24)', () => {
     await comboOf('24').trigger('keydown', { key: 'Escape' })
     const inputs = w.findAll('[data-finance-deal] input[role="combobox"]')
     await open(inputs[1])
-    await pick('PRE')
-    expect(form.transactionFeatureCode).toBe('PRE')
+    await pick('11')
+    expect(form.transactionFeatureCode).toBe('11')
+  })
+
+  it('гр. 24.2: старый код способа оплаты — предупреждение, новый — подсказка про УНК', async () => {
+    mount({ transactionFeatureCode: '00' })
+    expect(w.get('[data-gr24-feature]').text()).toContain('код способа оплаты')
+    form.transactionFeatureCode = '01'
+    await nextTick()
+    expect(w.get('[data-gr24-feature]').text()).not.toContain('код способа оплаты')
+    expect(w.get('[data-gr24-feature]').text()).toContain('УНК')
   })
 
   it('«Места для ДТС» здесь нет — оно в разделе «ДТС»', () => {
