@@ -59,6 +59,13 @@ describe('notificationTarget', () => {
     expect(notificationTarget({ ...n, type: 'eecTariffUpdate' }, false)).toBe('/tnved/eec')
     expect(notificationTarget(n, false, (p) => p === 'tnved.manage')).toBe('/tnved/eec')
   })
+  it('новая редакция акта «Әділет» — «Слежение за актами» по праву tnved.manage, иначе никуда', () => {
+    const n = { type: 'LegalActChanged', caseId: null, reestrEntryId: null }
+    expect(notificationTarget(n, false)).toBe('/tnved/legal-watch')
+    expect(notificationTarget(n, false, (p) => p === 'tnved.manage')).toBe('/tnved/legal-watch')
+    expect(notificationTarget(n, false, () => false)).toBeNull()
+    expect(notificationTarget(n, true)).toBeNull()
+  })
   it('редакция ЕЭК без права tnved.manage или у финансиста — никуда не ведёт (экран закрыт)', () => {
     const n = { type: 'EecTariffUpdate', caseId: null, reestrEntryId: null }
     expect(notificationTarget(n, false, () => false)).toBeNull()
