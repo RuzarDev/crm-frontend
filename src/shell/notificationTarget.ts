@@ -8,6 +8,9 @@ export const INVOICE_CHECK_UPLOADED = 'InvoiceCheckUploaded'
 // на «Справочники → ТН ВЭД → Обновления ЕЭК». Сервер шлёт n.Type.ToString() («EecTariffUpdate»), сравниваем без регистра.
 export const EEC_TARIFF_UPDATE = 'EecTariffUpdate'
 export const EEC_UPDATES_PATH = '/tnved/eec'
+// Новая редакция отслеживаемого акта «Әділет» (07.12.2026) — экран «Слежение за актами», право tnved.manage.
+export const LEGAL_ACT_CHANGED = 'LegalActChanged'
+export const LEGAL_WATCH_PATH = '/tnved/legal-watch'
 // Договор и доверенность клиента (30.10.2026, аудит C-3): клиенту — «Моя компания», сотруднику — «Документы клиентов».
 export const CLIENT_DOCUMENT = 'ClientDocument'
 // Саморегистрация клиента (30.10.2026, аудит S-52): ведёт в карточку нового клиента.
@@ -36,6 +39,9 @@ export function notificationTarget(
   if (n.type === CLIENT_REGISTERED) {
     if (!canClients) return null
     return n.clientId ? `/clients/${encodeURIComponent(n.clientId)}` : '/clients'
+  }
+  if (n.type && n.type.toLowerCase() === LEGAL_ACT_CHANGED.toLowerCase()) {
+    return !isFinanceOnly && (!hasPermission || hasPermission('tnved.manage')) ? LEGAL_WATCH_PATH : null
   }
   if (n.type && n.type.toLowerCase() === EEC_TARIFF_UPDATE.toLowerCase()) {
     return !isFinanceOnly && (!hasPermission || hasPermission('tnved.manage')) ? EEC_UPDATES_PATH : null

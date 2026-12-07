@@ -127,6 +127,8 @@ export function buildBrokerNav(a: NavAccess): NavModel {
           page('eecUpdates', '/tnved/eec', 'shell.page.eecUpdates', tnved && p('tnved.manage')),
           // «Национальные перечни» (17.10): смотрят все со справочниками, меры ведёт tnved.manage (кнопки на экране).
           page('nationalLists', '/tnved/national-lists', 'shell.page.nationalLists', tnved),
+          // «Слежение за актами» (07.12.2026): новые редакции актов «Әділет» — tnved.manage, как сервер.
+          page('legalWatch', '/tnved/legal-watch', 'shell.page.legalWatch', tnved && p('tnved.manage')),
           page('dtGuide', '/dt-guide', 'shell.page.dtGuide', !fo && (admin || p('import40.declarant'))),
           page('systemData', admin ? '/references' : '/tnved/sync', 'shell.page.systemData', admin || (tnved && p('tnved.manage')),
             ['/references', '/tnved/sync']),

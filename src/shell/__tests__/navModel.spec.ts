@@ -33,8 +33,8 @@ describe('buildBrokerNav', () => {
       'sales:sales',
       'finance:financeOverview,billing',
       'analytics:analytics,representativeReport',
-      'references:tnvedTree,currencies,npa,timeline,eecUpdates,nationalLists,dtGuide,systemData',
-      'settings:team,roles,organization,stageNorms,ai,audit,system',
+      'references:tnvedTree,currencies,npa,timeline,eecUpdates,nationalLists,legalWatch,dtGuide,systemData',
+      'settings:team,roles,organization,stageNorms,autoTransitSettings,ai,audit,system',
     ])
   })
 
@@ -86,7 +86,7 @@ describe('buildBrokerNav', () => {
     // «Обновления ЕЭК» — как «Данные системы»: tnved.manage и доступ к справочникам ТН ВЭД.
     expect(keys(m).some((k) => k.includes('eecUpdates'))).toBe(false)
     const m2 = buildBrokerNav(access({ perms: ['tnved.manage', 'references.read'] }))
-    expect(keys(m2)).toContain('references:tnvedTree,currencies,npa,timeline,eecUpdates,nationalLists,systemData')
+    expect(keys(m2)).toContain('references:tnvedTree,currencies,npa,timeline,eecUpdates,nationalLists,legalWatch,systemData')
     expect(allSections(m2).find((s) => s.key === 'references')!.pages.at(-1)!.to).toBe('/tnved/sync')
     expect(keys(m2).some((k) => k.startsWith('settings:'))).toBe(false)
     const admin = buildBrokerNav(access({ role: 'administrator' }))
@@ -109,7 +109,7 @@ describe('раздел «Настройки»: вкладки по правам'
   it('адреса вкладок и порядок', () => {
     expect(settings({ role: 'administrator' })).toEqual([
       'team=/settings/team', 'roles=/settings/roles', 'organization=/settings/organization',
-      'stageNorms=/settings/stage-norms', 'ai=/settings/ai', 'audit=/settings/audit', 'system=/settings/system',
+      'stageNorms=/settings/stage-norms', 'autoTransitSettings=/settings/auto-transit', 'ai=/settings/ai', 'audit=/settings/audit', 'system=/settings/system',
     ])
   })
   it('команда и роли — users.read; организация — finance.read | finance.write | users.write; система — endpoints.read', () => {
@@ -238,6 +238,7 @@ describe('resolveActive', () => {
     ['/tnved/eec', 'references', 'eecUpdates'],
     ['/tnved/eec/editions/12', 'references', 'eecUpdates'],
     ['/tnved/national-lists', 'references', 'nationalLists'],
+    ['/tnved/legal-watch', 'references', 'legalWatch'],
     ['/references', 'references', 'systemData'],
     ['/document-packages/1/workspace', 'packages', 'packages'],
     ['/document-packages/1/partia/p1', 'packages', 'packages'],

@@ -451,6 +451,13 @@ const router = createRouter({
           meta: { requiresReferences: true, staffOnly: true },
         },
         {
+          // «Слежение за актами» (07.12.2026): редакции актов в «Әділет» — по праву tnved.manage, как и сервер.
+          path: '/tnved/legal-watch',
+          name: 'tnved-legal-watch',
+          component: () => import('@/views/broker/references/legalWatch/LegalWatchPage.vue'),
+          meta: { requiresPermission: 'tnved.manage' },
+        },
+        {
           // «Обновления ЕЭК»: редакции ЕТТ из PDF ЕЭК, сверка с КЕДЕН — по праву tnved.manage, как и сервер.
           path: '/tnved/eec',
           name: 'tnved-eec',
