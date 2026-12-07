@@ -9,7 +9,7 @@ import ZButton from '@/components/z/ZButton.vue'
 import ZDropdown, { type ZDropdownItem } from '@/components/z/ZDropdown.vue'
 import ZEmpty from '@/components/z/ZEmpty.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
-import { blobErrorCode, downloadPartyDoc, kedenDraftUrl, kedenHandoff, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
+import { blobErrorCode, downloadPartyDoc, kedenDraftOpenUrl, kedenDraftUrl, kedenHandoff, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
@@ -346,6 +346,17 @@ const docsBlocked = computed(() => isDraft.value || dirty.value)
 
 // Черновик ПИ в КЕДЕН (04.12.2026): код передачи → новая вкладка КЕДЕН; расширение «Zircon → КЕДЕН» создаёт черновик
 // в кабинете декларанта его сессией, подписывает декларант. Уходит сохранённая ПИ — несохранённые правки не попадут.
+const kedenMark = computed(() => response.value?.kedenDraft ?? null)
+const kedenMarkText = computed(() => {
+  const m = kedenMark.value
+  if (!m) return ''
+  const at = new Date(m.atUtc).toLocaleString(locale.value === 'en' ? 'en-GB' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const parts = [t(`${T}.kedenDraft.mark`, { at })]
+  if (m.by) parts.push(m.by)
+  if (m.failedSteps) parts.push(t(`${T}.kedenDraft.markFailed`, { n: m.failedSteps }))
+  parts.push(m.flkCount ? t(`${T}.kedenDraft.markFlk`, { n: m.flkCount }) : t(`${T}.kedenDraft.markFlkOk`))
+  return parts.join(' · ')
+})
 const kedenDraftBusy = ref(false)
 async function sendToKeden() {
   if (!response.value || kedenDraftBusy.value) return
@@ -581,6 +592,10 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
       </header>
 
       <ZAlert v-if="isDraft" type="info" show-icon data-td-draft>{{ t(`${T}.draft`) }}</ZAlert>
+      <ZAlert v-if="kedenMark" :type="kedenMark.flkCount || kedenMark.failedSteps ? 'warning' : 'success'" show-icon data-td-keden-mark>
+        <span>{{ kedenMarkText }}</span>
+        <a :href="kedenDraftOpenUrl(kedenMark.kedenId)" target="_blank" rel="noopener" class="ml-2 font-semibold underline">{{ t(`${T}.kedenDraft.markOpen`) }}</a>
+      </ZAlert>
       <ZAlert v-if="readOnly" type="info" show-icon data-td-readonly>{{ readOnlyText }}</ZAlert>
       <ZAlert v-if="saveError" type="error" show-icon :message="t(`${T}.notSaved`)" data-td-save-error>
         {{ saveErrorText }}

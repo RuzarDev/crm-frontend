@@ -466,6 +466,8 @@ export interface DeclarationResponse {
   checks?: FieldCheck[]
   /** Поля, которые у этого отправителя в прошлых поданных ПИ исправляли после разбора (03.12.2026); только для правки. */
   hints?: CorrectionHint[]
+  /** Черновик ПИ, созданный в КЕДЕН расширением «Zircon → КЕДЕН» (07.12.2026); null — не создавали. */
+  kedenDraft?: KedenDraftMark | null
   /** У главной — файлы машин присоединённых партий (для «Заполнить из документов»); иначе []. */
   groupFiles?: GroupFile[]
 }
@@ -476,6 +478,10 @@ export interface GroupMember { truckId: string; plate: string; partyId: string; 
 export type GroupFile = TruckFile & { truckId: string; plate: string }
 
 export interface DeclarationSaveBody { version: number; data: DeclarationData }
+
+export interface KedenDraftMark { kedenId: string; atUtc: string; by: string | null; failedSteps: number | null; flkCount: number | null }
+export const kedenDraftOpenUrl = (kedenId: string): string =>
+  `https://keden.kgd.gov.kz/declarations/PI/2/${encodeURIComponent(kedenId)}/main/information`
 
 /** Код передачи ПИ в КЕДЕН (10 минут): расширение «Zircon → КЕДЕН» забирает по нему данные и план черновика. */
 export interface KedenHandoff { code: string; expiresAtUtc: string }
