@@ -7,7 +7,7 @@ import ZCheckbox from '@/components/z/ZCheckbox.vue'
 import ZModal from '@/components/z/ZModal.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
 import { fromDocuments, getTruck, type FromDocumentsResult, type GroupFile, type TruckFile } from '@/api/autoTransit'
-import { MAX_FILES, MAX_TOTAL_BYTES, defaultSelected, isOtherPdf, recognizedFile, fromDocsError, pickableFiles, type FromDocsError, type GoodsMode } from './fromDocs'
+import { MAX_FILES, MAX_TOTAL_BYTES, defaultSelected, isOtherPdf, isOtherPhoto, recognizedFile, fromDocsError, pickableFiles, type FromDocsError, type GoodsMode } from './fromDocs'
 
 // «Заполнить из документов» (очередь 3, спека 5.2): шаг 1 — выбор файлов партии и общих файлов машины (по умолчанию
 // CMR, инвойс, упаковочный; возвращённых нет; не больше 20 файлов и 60 МБ, как на сервере) → «Распознать»;
@@ -173,7 +173,7 @@ const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
               >
                 <span class="flex min-w-0 flex-col">
                   <span class="truncate text-sm text-ink" :title="f.fileName">{{ f.fileName }}</span>
-                  <span class="text-xs text-muted">{{ kindText(f) }}<template v-if="isOtherPdf(f)"> · {{ t(`${F}.otherPdf`) }}</template><template v-else-if="!recognized(f)"> · {{ t(`${F}.notRecognized`) }}</template></span>
+                  <span class="text-xs text-muted">{{ kindText(f) }}<template v-if="isOtherPdf(f)"> · {{ t(`${F}.otherPdf`) }}</template><template v-else-if="isOtherPhoto(f)"> · {{ t(`${F}.otherPhoto`) }}</template><template v-else-if="!recognized(f)"> · {{ t(`${F}.notRecognized`) }}</template></span>
                 </span>
               </ZCheckbox>
             </div>
