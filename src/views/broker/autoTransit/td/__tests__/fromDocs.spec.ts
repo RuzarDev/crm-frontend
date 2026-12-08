@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DeclarationData, DocumentsCheck, TruckFile } from '@/api/autoTransit'
 import { good } from '@/views/broker/transit/record/__tests__/recordFixture'
 import { dataToAuto, dataToDraft } from '../tdModel'
-import { conflictKey, defaultSelected, documentsMismatch, fromDocsError, isOtherPdf, mergeFromDocuments, pickableFiles, recognizedFile } from '../fromDocs'
+import { conflictKey, defaultSelected, documentsMismatch, fromDocsError, isOtherPdf, isOtherPhoto, mergeFromDocuments, pickableFiles, recognizedFile } from '../fromDocs'
 
 // «Заполнить из документов» (очередь 3, спека 5.2): слияние с формой — пустое заполняется, заполненное не трогается.
 const org = (role: string, o: Record<string, string | null> = {}) => ({
@@ -183,8 +183,11 @@ describe('fromDocs: выбор файлов и ошибки', () => {
   it('PDF «Прочее» (общий PDF клиента, 08.12) распознаётся; по умолчанию отмечен, только если нет CMR, инвойса, упаковочного', () => {
     const combined = f('m', { kind: 'other', fileName: '261205-857-A-PDF合并.PDF' })
     const photo = f('p', { kind: 'other', fileName: 'IMG_1.jpg' })
-    expect([recognizedFile(combined), recognizedFile(photo), isOtherPdf(photo)]).toEqual([true, false, false])
+    expect([recognizedFile(combined), recognizedFile(photo), isOtherPdf(photo), isOtherPhoto(photo)]).toEqual([true, true, false, true])
+    expect(recognizedFile(f('x', { kind: 'other', fileName: 'notes.docx' }))).toBe(false)
+    // фото «Прочее» отмечено, только если паспорта и техпаспорта нет (09.12)
     expect(defaultSelected([combined, photo, f('e', { kind: 'driverPassport' })])).toEqual(['m', 'e'])
+    expect(defaultSelected([combined, photo])).toEqual(['m', 'p'])
     expect(defaultSelected([f('a'), combined])).toEqual(['a'])
   })
   it('ошибки: занят — минуты, велик — МБ, прочие — свои ключи', () => {
