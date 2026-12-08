@@ -1141,6 +1141,7 @@ export default {
           retry: 'Retry',
           noFiles: 'The consignment and truck have no documents yet. Upload the CMR, invoice and packing list on the truck card or send the client an upload link.',
           notRecognized: 'not recognised',
+          otherPdf: 'combined PDF: CMR, invoice and packing list are found inside; passport pages never leave our server',
           selectedTotal: '{n} of {max} selected · {mb} of {maxMb} MB',
           cancel: 'Cancel',
           run: 'Recognise',
