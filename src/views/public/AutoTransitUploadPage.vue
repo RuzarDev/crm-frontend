@@ -44,13 +44,17 @@ const defaultKind = (v: PublicUploadView): FileKind | null => {
   return (v.kinds.find((k) => k.required && !k.uploaded) ?? v.kinds[0])?.kind ?? null
 }
 
+// Последнее перечитывание списка удалось — загруженные строки очереди можно убрать (они уже в «Отправлено»).
+let loadedOk = false
 async function load(initial: boolean) {
   const id = ++requestId
+  loadedOk = false
   if (initial) state.value = 'loading'
   try {
     const v = await publicUploadGet(token.value)
     if (id !== requestId) return
     view.value = v
+    loadedOk = true
     kind.value = initial ? (v.kinds.find((k) => k.required && !k.uploaded) ?? v.kinds[0])?.kind ?? null : defaultKind(v)
     state.value = 'ok'
     lastOk = Date.now()
@@ -90,10 +94,21 @@ const queue = useUploadQueue(() => token.value || null, {
       state.value = 'notFound'
       return
     }
-    queue.clearDone()
-    void load(false)
+    // Аудит 09.12.2026: строки исчезали без подтверждения, а если список не перечитался (лимит запросов, связь) — файлов не
+    // было и в «Отправлено»: водитель отправлял повторно. Теперь — тост с числом, строки убираются только после перечитывания.
+    const sent = queue.doneCount.value
+    if (sent > 0) message.success(tx('sentCount', { n: sent }))
+    void load(false).then(() => { if (loadedOk) queue.clearDone() })
   },
 })
+// Закрыть вкладку посреди загрузки — оставшиеся файлы не уйдут: браузер переспросит.
+const onBeforeUnload = (e: BeforeUnloadEvent) => {
+  if (!queue.pending.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 const retryable = computed(() => queue.items.value.filter((i) => i.state === 'failed' && i.retryable).length)
 
 const onFiles = (files: File[]) => {
