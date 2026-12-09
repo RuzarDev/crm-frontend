@@ -49,6 +49,7 @@ export const defaultSelected = (files: TruckFile[]): string[] =>
 /** Итоги «Основного»: при «добавить» к своим товарам итоги документов неверны (это только их товары) — не подставляем. */
 const TOTAL_KEYS = new Set<string>(['goodsQuantity', 'cargoPlacesCount', 'grossWeightKg', 'totalValue'])
 const ORG_FIELDS = ['subjectType', 'bin', 'name', 'shortName', 'address', 'phone', 'email'] as const
+const CARRIER_FIELDS = ['subjectType', 'bin', 'name', 'countryCode', 'phone', 'email'] as const
 const DOC_FIELDS = ['docTypeName', 'docNumber', 'docDate', 'authorizedBody', 'authorizedBodyId', 'formBlankNumber'] as const
 
 /** Сторона формы и стороны документа разные: другой БИН или явно другое название (аудит 30.11) — форма не трогается. */
@@ -112,6 +113,21 @@ export function mergeFromDocuments(
     if (!same) out.organizations.push(o)
     else if (sameOrganization(same, o)) fillBlank(same, o, ORG_FIELDS)
     else partyClashes.push({ role: o.role, name: o.name?.trim() || o.shortName?.trim() || null, bin: o.bin?.trim() || null })
+  }
+
+  // Перевозчик (из CMR, 09.12.2026): названного перевозчика формы не меняем; тот же по названию — дозаполняются пустые поля;
+  // в форме перевозчика нет — строка из документа (в пустую строку формы или новой).
+  const norm = (v: string | null | undefined) => (v ?? '').trim().toLowerCase()
+  for (const c of (Array.isArray(data.carriers) ? src.carriers : []) as RecordDraft['carriers']) {
+    if (blank(c.name)) continue
+    const named = out.carriers.filter((x) => !blank(x.name))
+    const same = named.find((x) => norm(x.name) === norm(c.name))
+    if (same) fillBlank(same, c, CARRIER_FIELDS)
+    else if (!named.length) {
+      const empty = out.carriers.find((x) => blank(x.name) && blank(x.bin))
+      if (empty) fillBlank(empty, c, CARRIER_FIELDS)
+      else out.carriers.push(c)
+    }
   }
 
   // Товары
