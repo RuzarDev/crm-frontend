@@ -199,10 +199,13 @@ describe('fromDocs: выбор файлов и ошибки', () => {
     const combined = f('m', { kind: 'other', fileName: '261205-857-A-PDF合并.PDF' })
     const photo = f('p', { kind: 'other', fileName: 'IMG_1.jpg' })
     expect([recognizedFile(combined), recognizedFile(photo), isOtherPdf(photo), isOtherPhoto(photo)]).toEqual([true, true, false, true])
-    expect(recognizedFile(f('x', { kind: 'other', fileName: 'notes.docx' }))).toBe(false)
+    // Excel и Word «Прочее» (09.12, реальные пакеты: инвойс в .xlsx) тоже распознаются; архив — нет
+    expect(recognizedFile(f('x', { kind: 'other', fileName: 'invoice.XLSX' }))).toBe(true)
+    expect(recognizedFile(f('x', { kind: 'other', fileName: 'notes.docx' }))).toBe(true)
+    expect(recognizedFile(f('x', { kind: 'other', fileName: 'docs.zip' }))).toBe(false)
     // всё распознаваемое отмечено: фото КПП с камеры сохраняется как «Прочее» (09.12)
     expect(defaultSelected([combined, photo, f('e', { kind: 'driverPassport' })])).toEqual(['m', 'p', 'e'])
-    expect(defaultSelected([f('a'), combined, f('x', { kind: 'other', fileName: 'notes.docx' })])).toEqual(['a', 'm'])
+    expect(defaultSelected([f('a'), combined, f('x', { kind: 'other', fileName: 'docs.zip' })])).toEqual(['a', 'm'])
   })
   it('ошибки: занят — минуты, велик — МБ, прочие — свои ключи', () => {
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 503, data: { title: 'AiExtraction.Busy', retryAfterMin: 3 } } })))
