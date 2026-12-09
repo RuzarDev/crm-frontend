@@ -1139,6 +1139,7 @@ export default {
           totalsKey: { places: 'packages', grossKg: 'gross weight', value: 'value' },
         },
         fromDocs: {
+          autoHint: 'Recognising the truck documents automatically. Empty PI fields will be filled, filled ones stay as they are. The driver passport and vehicle certificates are read only on our server.',
           button: 'Fill in from documents',
           title: 'Fill in from documents',
           hint: 'Choose the consignment documents and the truck’s shared documents. Zircon AI will read them; empty form fields are filled, filled ones stay. Save the PI yourself. Driver passport and vehicle registrations are read only on our server and never sent to external services.',

@@ -31,7 +31,7 @@ import PlateTag from '../PlateTag.vue'
 import CopyTdModal, { type CopyResult } from './CopyTdModal.vue'
 import FromDocsModal from './FromDocsModal.vue'
 import KedenGoodsModal from './KedenGoodsModal.vue'
-import { conflictKey, documentsMismatch, wouldReplaceGoods, type DocCheckRow, type GoodsMode, type PartyClash } from './fromDocs'
+import { conflictKey, defaultSelected, documentsMismatch, pickableFiles, wouldReplaceGoods, type DocCheckRow, type GoodsMode, type PartyClash } from './fromDocs'
 import TdNav from './TdNav.vue'
 import TdSectionMain from './TdSectionMain.vue'
 import FieldChecksPanel from './FieldChecksPanel.vue'
@@ -447,6 +447,27 @@ const kedenStale = computed(() => isDraft.value || dirty.value)
 // и предупреждения разбора) и «Документы не сходятся» (места, брутто, госномер по CMR, инвойсу, упаковочному).
 // Ничего не сохраняется до «Сохранить»; плашки живут до ухода со страницы или «Скрыть».
 const fromDocsOpen = ref(false)
+// Авто-распознавание (09.12.2026): ПИ ещё не сохраняли, товаров в форме нет, у машины есть распознаваемые файлы — окно
+// открывается само и распознаёт без кнопок. Один раз на партию за сеанс браузера (обновление страницы не тратит повторно);
+// есть несохранённая локальная правка — не мешаем, человек решает сам.
+const fromDocsAuto = ref(false)
+const AUTO_DOCS_KEY = 'zircon.autoTransit.autoDocs.'
+const autoDocsSeen = (id: string): boolean => { try { return sessionStorage.getItem(AUTO_DOCS_KEY + id) === '1' } catch { return true } }
+const autoDocsMark = (id: string) => { try { sessionStorage.setItem(AUTO_DOCS_KEY + id, '1') } catch { /* хранилище недоступно */ } }
+watch(() => [loading.value, response.value?.party.id] as const, async ([busy, id]) => {
+  if (busy || !id || id !== partyId.value) return
+  if (!isDraft.value || readOnly.value || recoverable.value !== null || draft.goods.length || fromDocsOpen.value || autoDocsSeen(id)) return
+  autoDocsMark(id)
+  try {
+    const card = await getTruck(truckId.value, { silent: true })
+    const own = pickableFiles(card.files, id)
+    const all = [...own, ...(response.value?.groupFiles ?? []).filter((f) => !f.returned && !own.some((x) => x.id === f.id))]
+    if (!defaultSelected(all).length || id !== partyId.value || fromDocsOpen.value || dirty.value) return
+    fromDocsAuto.value = true
+    fromDocsOpen.value = true
+  } catch { /* карточка не прочиталась — остаётся кнопка «Заполнить из документов» */ }
+}, { immediate: true })
+watch(fromDocsOpen, (v) => { if (!v) fromDocsAuto.value = false })
 interface FromDocsReport { conflicts: FromDocsConflict[]; warnings: string[]; mismatch: DocCheckRow[] }
 const fromDocsReport = ref<FromDocsReport | null>(null)
 watch(() => [truckId.value, partyId.value] as const, () => { fromDocsReport.value = null })
@@ -820,6 +841,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         :goods-in-form="draft.goods.length"
         :apply="applyFromDocs"
         :group-files="response.groupFiles ?? []"
+        :auto-run="fromDocsAuto"
       />
 
       <RecordSaveBar

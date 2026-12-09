@@ -96,6 +96,39 @@ const runRecognize = async () => {
 }
 
 describe('TdPage: «Заполнить из документов»', () => {
+  it('авто (09.12): несохранённая ПИ без товаров и с файлами — распознаётся и подставляется сама, один раз за сеанс', async () => {
+    sessionStorage.clear()
+    api.fromDocuments.mockResolvedValue(RESULT({ conflicts: [], warnings: [] }))
+    await open(response({ isDraft: true, data: fullData({ goods: [] }) }))
+    await settle()
+    expect(api.fromDocuments).toHaveBeenCalledTimes(1)
+    expect(api.fromDocuments.mock.calls[0]![2]).toEqual(['cmr1', 'inv1', 'pass', 'pack'])
+    await settle()
+    expect(toast.success).toHaveBeenCalled()
+    expect(w.findAll('[data-goods-card]')).toHaveLength(1)
+    // Повторное открытие той же партии в этом сеансе — без нового распознавания.
+    w.unmount()
+    document.body.innerHTML = ''
+    await open(response({ isDraft: true, data: fullData({ goods: [] }) }))
+    await settle()
+    expect(api.fromDocuments).toHaveBeenCalledTimes(1)
+  })
+
+  it('авто (09.12): сохранённая ПИ, товары в форме или нет файлов — само не запускается', async () => {
+    sessionStorage.clear()
+    await open(response({ isDraft: true }))
+    await settle()
+    expect(api.fromDocuments).not.toHaveBeenCalled()
+    w.unmount()
+    document.body.innerHTML = ''
+    sessionStorage.clear()
+    api.getTruck.mockResolvedValue(card({ files: [] }))
+    await open(response({ isDraft: true, data: fullData({ goods: [] }) }))
+    await settle()
+    expect(api.fromDocuments).not.toHaveBeenCalled()
+    expect($('[data-from-docs-modal]')).toBeNull()
+  })
+
   it('кнопки нет у формы только для чтения', async () => {
     await open(response({ readOnly: true }))
     expect(w.find('[data-td-from-docs]').exists()).toBe(false)

@@ -23,6 +23,11 @@ const props = defineProps<{
   apply: (result: FromDocumentsResult, mode: GoodsMode) => Promise<boolean>
   /** Общая ПИ (01.12.2026): у главной — файлы машин присоединённых партий (из ответа ТД), отдельной группой на машину. */
   groupFiles?: GroupFile[]
+  /**
+   * Авто-распознавание (09.12.2026): окно открыла сама страница для ещё не сохранённой ПИ. Файлы распознаются без «Распознать»;
+   * товаров в форме нет — ответ сразу подставляется. Ошибка или вопрос «заменить / добавить» — окно остаётся, решает человек.
+   */
+  autoRun?: boolean
 }>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const { t, te } = useI18n()
@@ -49,6 +54,7 @@ const loadFiles = async () => {
     files.value = [...own, ...group]
     selected.value = defaultSelected(files.value)
     filesState.value = 'ready'
+    if (props.autoRun) void runAuto()
   } catch {
     if (my === seq) filesState.value = 'error'
   }
@@ -102,6 +108,11 @@ const recognize = async () => {
     running.value = false
   }
 }
+const runAuto = async () => {
+  if (!canRun.value) { emit('update:open', false); return }
+  await recognize()
+  if (result.value && !askMode.value && props.open) await onApply()
+}
 const errorText = computed(() => {
   const e = error.value
   if (!e) return ''
@@ -152,7 +163,7 @@ const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
   >
     <div class="flex min-w-0 flex-col gap-3">
       <template v-if="step === 'pick'">
-        <p class="m-0 text-sm text-ink-2">{{ t(`${F}.hint`) }}</p>
+        <p class="m-0 text-sm text-ink-2" :data-from-docs-auto="autoRun ? '' : undefined">{{ t(autoRun ? `${F}.autoHint` : `${F}.hint`) }}</p>
         <ZSkeleton v-if="filesState === 'loading'" :lines="3" height="40px" />
         <ZAlert v-else-if="filesState === 'error'" type="error" show-icon :message="t(`${F}.filesError`)">
           <template #action><ZButton size="sm" class="max-sm:h-11" data-from-docs-files-retry @click="loadFiles()">{{ t(`${F}.retry`) }}</ZButton></template>
