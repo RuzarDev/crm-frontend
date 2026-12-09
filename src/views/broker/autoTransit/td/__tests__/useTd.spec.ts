@@ -18,7 +18,7 @@ const start = async (truck = 't1', party = 'p1') => {
   await nextTick()
   return td
 }
-afterEach(() => { scope?.stop(); scope = null; vi.clearAllMocks() })
+afterEach(() => { scope?.stop(); scope = null; vi.clearAllMocks(); vi.useRealTimers(); sessionStorage.clear() })
 
 describe('useTd', () => {
   it('загрузка: черновик, признаки, незаполненное; dirty — false', async () => {
@@ -309,5 +309,58 @@ describe('useTd: машины и водитель (очередь 3)', () => {
     td.draft.goods[0]!.grossWeightKg = 16
     await nextTick()
     expect(td.totals.value).toEqual([{ key: 'grossKg', goods: 16, party: 15.5, diff: 0.5 }])
+  })
+})
+
+
+describe('useTd: локальный черновик вкладки (аудит 09.12)', () => {
+  const KEY = 'zircon.autoTransit.piDraft.p1'
+  it('правки переживают перезагрузку: предлагается восстановить; «Удалить» стирает', async () => {
+    vi.useFakeTimers()
+    api.getDeclaration.mockResolvedValue(response())
+    const td = await start()
+    expect(td.recoverable.value).toBeNull()
+    td.draft.transit.destinationPlace = 'Ташкент, склад 9'
+    await nextTick()
+    vi.advanceTimersByTime(1000)
+    expect(JSON.parse(sessionStorage.getItem(KEY)!).draft.transit.destinationPlace).toBe('Ташкент, склад 9')
+    scope?.stop()
+
+    // Сессия истекла, после входа страница открыта заново: в базе старая версия, во вкладке — правки.
+    const again = await start()
+    expect(again.recoverable.value).not.toBeNull()
+    expect(again.draft.transit.destinationPlace).not.toBe('Ташкент, склад 9')
+    again.restoreLocal()
+    expect(again.draft.transit.destinationPlace).toBe('Ташкент, склад 9')
+    expect(again.dirty.value).toBe(true)
+    expect(again.recoverable.value).toBeNull()
+    scope?.stop()
+
+    const third = await start()
+    third.discardLocal()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('чужая версия ПИ или форма только для чтения — не предлагается и стирается; сохранение стирает', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ version: 999, at: Date.now(), draft: { transit: {} }, auto: { vehicles: [], driver: {} } }))
+    api.getDeclaration.mockResolvedValue(response())
+    const td = await start()
+    expect(td.recoverable.value).toBeNull()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+
+    vi.useFakeTimers()
+    td.draft.transit.destinationPlace = 'Алматы'
+    await nextTick()
+    vi.advanceTimersByTime(1000)
+    expect(sessionStorage.getItem(KEY)).not.toBeNull()
+    const saved = fullData()
+    saved.transit = { ...saved.transit, destinationPlace: 'Алматы' }
+    api.saveDeclaration.mockResolvedValue(response({ version: 2, data: saved as never }))
+    expect(await td.save()).toBe(true)
+    await nextTick()
+    await nextTick()
+    vi.advanceTimersByTime(1000)
+    expect(td.dirty.value).toBe(false)
+    expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 })

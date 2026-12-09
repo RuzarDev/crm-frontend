@@ -201,7 +201,7 @@ export function documentsMismatch(check: DocumentsCheck | null | undefined): Doc
 
 // ---- Ошибки и подписи ----
 
-export type FromDocsErrorKey = 'busy' | 'tooLarge' | 'service' | 'notFound' | 'invalid' | 'network' | 'closedSubmitted' | 'closedArchived' | 'partyDeleted'
+export type FromDocsErrorKey = 'busy' | 'tooLarge' | 'service' | 'notFound' | 'invalid' | 'network' | 'timeout' | 'closedSubmitted' | 'closedArchived' | 'partyDeleted'
 export interface FromDocsError { key: FromDocsErrorKey; params: Record<string, unknown>; text?: string; warnings?: string[] }
 
 /** Ответ сервера → ключ broker.autoTransit.td.fromDocs.error.* (тексты на языке страницы; у 400 — ещё текст сервера). */
@@ -224,7 +224,8 @@ export function fromDocsError(e: unknown): FromDocsError {
       const warnings = Array.isArray(d.warnings) ? d.warnings.filter((x): x is string => typeof x === 'string') : []
       return { key: 'invalid', params: {}, ...(text ? { text } : {}), ...(warnings.length ? { warnings } : {}) }
     }
-    case undefined: case 0: return { key: 'network', params: {} }
+    // Аудит 09.12.2026: ответа не дождались (тайм-аут запроса) — это не обрыв связи: разбор на сервере мог ещё идти.
+    case undefined: case 0: return { key: (e as { code?: string })?.code === 'ECONNABORTED' ? 'timeout' : 'network', params: {} }
     default: return { key: 'service', params: {} }
   }
 }

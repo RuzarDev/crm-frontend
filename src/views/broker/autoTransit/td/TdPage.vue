@@ -70,7 +70,9 @@ watch(() => (route.name === PAGE_ROUTE ? [route.params.id, route.params.partyId]
 })
 
 const td = useTd(() => truckId.value, () => partyId.value)
-const { draft, auto, response, readOnly, isDraft, missing, loading, notFound, loadError, reloading, saving, saveError, dirty, changed, totals } = td
+const { draft, auto, response, readOnly, isDraft, missing, loading, notFound, loadError, reloading, saving, saveError, dirty, changed, totals, recoverable } = td
+const recoverAt = computed(() => (recoverable.value === null ? '' : new Date(recoverable.value)
+  .toLocaleString(locale.value === 'en' ? 'en-GB' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })))
 // Сверка полей (03.12.2026): статусы с учётом текущей формы (изменённое вручную — без статуса).
 const checks = computed(() => checkViews(td.checks.value, draft))
 const hints = computed(() => td.response.value?.hints ?? [])
@@ -358,11 +360,24 @@ const kedenMarkText = computed(() => {
   return parts.join(' · ')
 })
 const kedenDraftBusy = ref(false)
+// Аудит 09.12.2026: ПИ уже подана или черновик уже создавался — второй черновик в КЕДЕН только после подтверждения.
+const piSubmitted = computed(() => !!response.value?.party.piSubmitted)
 async function sendToKeden() {
   if (!response.value || kedenDraftBusy.value) return
   if (docsBlocked.value) {
     message.warning(t(`${T}.kedenDraft.saveFirst`))
     return
+  }
+  if (piSubmitted.value || kedenMark.value) {
+    const ok = await confirm({
+      title: t(`${T}.kedenDraft.again.title`),
+      content: piSubmitted.value
+        ? t(`${T}.kedenDraft.again.submitted`, { n: response.value.party.piNumber ?? '' })
+        : t(`${T}.kedenDraft.again.exists`),
+      okText: t(`${T}.kedenDraft.again.ok`),
+      cancelText: t(`${T}.kedenDraft.again.cancel`),
+    })
+    if (!ok) return
   }
   // Вкладку открываем сразу по нажатию — иначе браузер заблокирует её как всплывающее окно.
   const tab = window.open('about:blank', '_blank')
@@ -372,9 +387,12 @@ async function sendToKeden() {
     if (tab) tab.location.href = kedenDraftUrl(code)
     else window.location.assign(kedenDraftUrl(code))
     message.info(t(`${T}.kedenDraft.opened`))
-  } catch {
+  } catch (e) {
     tab?.close()
-    message.error(t(`${T}.kedenDraft.failed`))
+    // Аудит 09.12.2026: причина по коду сервера, а не всегда «обновите страницу».
+    const r = (e as { response?: { status?: number; data?: { code?: string } } })?.response
+    const key = r?.status === 403 ? 'forbidden' : r?.data?.code === 'archived' ? 'archived' : r?.data?.code === 'linked_party' ? 'linked' : 'failed'
+    message.error(t(`${T}.kedenDraft.${key}`))
   } finally {
     kedenDraftBusy.value = false
   }
@@ -595,6 +613,18 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
       <ZAlert v-if="kedenMark" :type="kedenMark.flkCount || kedenMark.failedSteps ? 'warning' : 'success'" show-icon data-td-keden-mark>
         <span>{{ kedenMarkText }}</span>
         <a :href="kedenDraftOpenUrl(kedenMark.kedenId)" target="_blank" rel="noopener" class="ml-2 font-semibold underline">{{ t(`${T}.kedenDraft.markOpen`) }}</a>
+      </ZAlert>
+      <ZAlert v-if="piSubmitted && !readOnly" type="warning" show-icon data-td-pi-submitted>
+        {{ t(`${T}.piSubmittedNote`, { n: party?.piNumber ?? '' }) }}
+      </ZAlert>
+      <ZAlert v-if="recoverable !== null && !readOnly" type="warning" show-icon data-td-recover>
+        {{ t(`${T}.recover.text`, { at: recoverAt }) }}
+        <template #action>
+          <span class="flex flex-wrap gap-2">
+            <ZButton size="sm" variant="primary" class="max-sm:h-11" data-td-recover-restore @click="td.restoreLocal()">{{ t(`${T}.recover.restore`) }}</ZButton>
+            <ZButton size="sm" class="max-sm:h-11" data-td-recover-discard @click="td.discardLocal()">{{ t(`${T}.recover.discard`) }}</ZButton>
+          </span>
+        </template>
       </ZAlert>
       <ZAlert v-if="readOnly" type="info" show-icon data-td-readonly>{{ readOnlyText }}</ZAlert>
       <ZAlert v-if="saveError" type="error" show-icon :message="t(`${T}.notSaved`)" data-td-save-error>

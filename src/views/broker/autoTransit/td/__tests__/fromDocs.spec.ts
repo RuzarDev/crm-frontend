@@ -197,6 +197,9 @@ describe('fromDocs: выбор файлов и ошибки', () => {
     const c = (code: string) => fromDocsError(Object.assign(new Error(), { response: { status: 409, data: { code } } })).key
     expect([c('submitted'), c('archived'), c('party_deleted'), c('other')]).toEqual(['closedSubmitted', 'closedArchived', 'partyDeleted', 'service'])
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 502, data: {} } }))).toEqual({ key: 'service', params: {} })
+    // Аудит 09.12: тайм-аут запроса — не «нет связи».
+    expect(fromDocsError(Object.assign(new Error(), { code: 'ECONNABORTED' })).key).toBe('timeout')
+    expect(fromDocsError(new Error('Network Error')).key).toBe('network')
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 404, data: '' } }))).toEqual({ key: 'notFound', params: {} })
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 400, data: { error: 'Среди выбранных нет документов', warnings: ['«p.jpg» пропущен.'] } } })))
       .toEqual({ key: 'invalid', params: {}, text: 'Среди выбранных нет документов', warnings: ['«p.jpg» пропущен.'] })

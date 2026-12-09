@@ -457,7 +457,8 @@ export interface DeclarationResponse {
   updatedAtUtc: string | null
   updatedBy: string | null
   truck: { id: string; plate: string; trailerPlate: string }
-  party: { id: string; number: number; recipientName: string; submitted: boolean }
+  /** piSubmitted, piNumber (09.12.2026): «ПИ подана» — правки формы в КЕДЕН уже не попадут; старый сервер не шлёт. */
+  party: { id: string; number: number; recipientName: string; submitted: boolean; piSubmitted?: boolean; piNumber?: string }
   /** Сравнение итогов товаров и партии (очередь 3); старый сервер не шлёт. У главной общей ПИ — против суммы группы. */
   totalsCheck?: TotalsCheck | null
   /** Общая ПИ (01.12.2026): у главной — машины группы (главная первой); иначе []. Старый сервер не шлёт. */
@@ -553,8 +554,9 @@ export interface FromDocumentsResult {
   checks?: FieldCheck[]
 }
 
-/** Сколько ждать разбор: сервис Zircon AI отвечает до ~220 с, файлы уже на сервере. */
-export const FROM_DOCUMENTS_TIMEOUT_MS = 240_000
+/** Сколько ждать разбор: сервис Zircon AI отвечает до ~220 с, со страницами «Прочее» (локальная проверка на паспорт) — дольше;
+ * окно обещает «до 3–4 минут», ждём с запасом (аудит 09.12.2026: тайм-аут на 4-й минуте выдавался за обрыв связи). */
+export const FROM_DOCUMENTS_TIMEOUT_MS = 330_000
 
 /**
  * Распознать файлы партии и общие файлы машины (не возвращённые). Ошибки окно пишет само: 400 { error, errors.fileIds | warnings },
