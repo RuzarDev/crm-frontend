@@ -5,7 +5,7 @@ import type { TotalsCheck } from '@/api/autoTransit'
 import type { ReestrGoodsItemInput } from '@/types/api'
 import type { RecordDraft } from '@/views/broker/transit/record/recordModel'
 import { loadXlsx } from '@/utils/xlsx'
-import { totalsMismatch } from './tdModel'
+import { partyTotalsEmpty, totalsMismatch } from './tdModel'
 
 /** Что нужно от формы: товары, места и контейнеры партии. Подходит и RecordDraft, и сохранённая ТД (dataToDraft). */
 export type KedenGoodsSource = Pick<RecordDraft, 'goods' | 'packages' | 'containers'> & {
@@ -162,7 +162,8 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
     warnings.push({ key: 'countryNotIso', numbers: noIso, detail,
       text: `Страна происхождения не переведена в буквенный код (${detail}) и в таблицу не попадёт: товары ${list(noIso)}` })
   }
-  for (const r of totalsMismatch(totals, goods)) {
+  // Итоги партии не внесены вовсе — сверять не с чем, предупреждения нет.
+  for (const r of partyTotalsEmpty(totals) ? [] : totalsMismatch(totals, goods)) {
     const label = r.key === 'places' ? 'мест' : r.key === 'grossKg' ? 'брутто, кг' : 'стоимость'
     warnings.push({ key: 'totals', totalsKey: r.key, text: `Итоги товаров не сходятся с партией (${label}): по товарам ${r.goods}, в партии ${r.party}` })
   }

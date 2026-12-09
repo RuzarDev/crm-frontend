@@ -217,6 +217,14 @@ export function totalsMismatch(check: TotalsCheck | null | undefined, goods?: Re
   return out
 }
 
+/**
+ * В партии не внесён ни один итог (места, брутто, стоимость): сверять товары не с чем. Это обычное состояние новой
+ * партии сразу после «Заполнить из документов», а не расхождение — плашка спокойная, не красная (показ 09.12.2026).
+ */
+export function partyTotalsEmpty(check: TotalsCheck | null | undefined): boolean {
+  return !!check && (['places', 'grossKg', 'value'] as TotalsKey[]).every((k) => !scaled(check[k]?.party))
+}
+
 // ---- Копия с прошлой ТД (Task 3) ----
 
 /** Поля транзита, которые копируются из прошлой ТД: страны, органы отправления и назначения, сведения об упаковке. */
