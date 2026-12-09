@@ -22,7 +22,7 @@ export const RECOGNIZED_KINDS: readonly FileKind[] = ['cmr', 'invoice', 'packing
 /** «Прочее» в PDF (08.12.2026): общий PDF клиента (CMR + инвойс + упаковочный одним файлом). Сервер отправляет его в Zircon AI,
  * страницы паспорта вырезаются у нас до модели. Фото «Прочее» не отправляется — это чаще паспорт. */
 export const isOtherPdf = (f: Pick<TruckFile, 'kind' | 'fileName'>): boolean =>
-  f.kind === 'other' && /\.pdf$/i.test(f.fileName)
+  f.kind === 'other' && /\.(pdf|xlsx|xlsm|xls|docx)$/i.test(f.fileName)
 
 /** Фото «Прочее» (09.12.2026): снимок КПП с камеры (CMR, инвойс) или паспорт из мессенджера. Zircon AI читает фото на нашем
  * сервере: документ груза идёт в распознавание, паспорт и техпаспорт — только локально, непонятное — никуда (предупреждение). */
