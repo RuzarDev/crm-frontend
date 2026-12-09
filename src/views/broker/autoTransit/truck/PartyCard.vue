@@ -108,7 +108,9 @@ const canJoin = computed(() => props.rights.sharedPi && !isAttached.value && !is
   && props.party.attached !== undefined)
 const canLeave = computed(() => props.rights.sharedPi && isAttached.value && !piSubmitted.value)
 
-const canSubmit = computed(() => props.rights.submit && !submitted.value && !isAttached.value)
+// Аудит 09.12.2026: «ТД подана» сервер принимает только после «ПИ подана» (pi_required) — до неё кнопки нет, есть «ПИ подана».
+const canSubmit = computed(() => props.rights.submit && !submitted.value && !isAttached.value
+  && (props.party.piSubmittedAtUtc === undefined || piSubmitted.value))
 const canUnsubmit = computed(() => props.rights.submit && submitted.value && !hasTd.value && !isAttached.value)
 const canTd = computed(() => props.rights.td && submitted.value && !isAttached.value)
 // ТД партии (очередь 2а): «Заполнить ТД» / «Открыть ТД» — страница формы; без права записи она откроется для чтения.

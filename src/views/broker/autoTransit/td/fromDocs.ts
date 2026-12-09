@@ -24,8 +24,8 @@ export const RECOGNIZED_KINDS: readonly FileKind[] = ['cmr', 'invoice', 'packing
 export const isOtherPdf = (f: Pick<TruckFile, 'kind' | 'fileName'>): boolean =>
   f.kind === 'other' && /\.pdf$/i.test(f.fileName)
 
-/** Фото «Прочее» (09.12.2026): чаще паспорт или техпаспорт из мессенджера — читается только на нашем сервере как документ
- * водителя; не документ водителя — сервер предупредит. */
+/** Фото «Прочее» (09.12.2026): снимок КПП с камеры (CMR, инвойс) или паспорт из мессенджера. Zircon AI читает фото на нашем
+ * сервере: документ груза идёт в распознавание, паспорт и техпаспорт — только локально, непонятное — никуда (предупреждение). */
 export const isOtherPhoto = (f: Pick<TruckFile, 'kind' | 'fileName'>): boolean =>
   f.kind === 'other' && /\.(jpe?g|png|heic|heif|webp|bmp|tiff?)$/i.test(f.fileName)
 
@@ -40,14 +40,9 @@ export function pickableFiles(files: TruckFile[], partyId: string): TruckFile[] 
   return [...ok.filter((f) => f.partyId === partyId), ...ok.filter((f) => f.partyId == null)]
 }
 
-/** Отмечены по умолчанию — CMR, инвойс, упаковочный, паспорта (не больше MAX_FILES); PDF «Прочее» — только если CMR,
- * инвойса и упаковочного нет (скорее всего, общий PDF клиента); фото «Прочее» — только если паспорта и техпаспорта нет. */
-export const defaultSelected = (files: TruckFile[]): string[] => {
-  const cargo = files.some((f) => f.kind === 'cmr' || f.kind === 'invoice' || f.kind === 'packingList')
-  const ids = files.some((f) => f.kind === 'driverPassport' || f.kind === 'vehiclePassport')
-  return files.filter((f) => RECOGNIZED_KINDS.includes(f.kind) || (!cargo && isOtherPdf(f)) || (!ids && isOtherPhoto(f)))
-    .slice(0, MAX_FILES).map((f) => f.id)
-}
+/** Отмечены по умолчанию — всё, что распознаётся (не больше MAX_FILES): CMR, инвойс, упаковочный, паспорта, PDF и фото «Прочее». */
+export const defaultSelected = (files: TruckFile[]): string[] =>
+  files.filter(recognizedFile).slice(0, MAX_FILES).map((f) => f.id)
 
 // ---- Слияние ----
 

@@ -95,6 +95,7 @@ const setCountry = (k: 'plateCountry' | 'trailerCountry' | 'carrierCountry', v: 
 <template>
   <ZModal
     :open="open"
+    :mask-closable="false"
     :title="t('broker.autoTransit.truck.editTitle')"
     :ok-text="t('broker.autoTransit.truck.save')"
     :confirm-loading="saving"

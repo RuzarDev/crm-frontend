@@ -147,6 +147,7 @@ const section = 'col-span-full m-0 mt-2 text-xs font-semibold tracking-[0.02em] 
 <template>
   <ZModal
     :open="open"
+    :mask-closable="false"
     :title="title"
     :ok-text="t('broker.autoTransit.truck.save')"
     :confirm-loading="saving"

@@ -180,15 +180,14 @@ describe('fromDocs: выбор файлов и ошибки', () => {
     expect(list.map((x) => x.id)).toEqual(['a', 'g', 'b', 'e'])
     expect(defaultSelected(list)).toEqual(['a', 'g', 'b', 'e'])
   })
-  it('PDF «Прочее» (общий PDF клиента, 08.12) распознаётся; по умолчанию отмечен, только если нет CMR, инвойса, упаковочного', () => {
+  it('PDF и фото «Прочее» распознаются и отмечены по умолчанию; другой формат — нет', () => {
     const combined = f('m', { kind: 'other', fileName: '261205-857-A-PDF合并.PDF' })
     const photo = f('p', { kind: 'other', fileName: 'IMG_1.jpg' })
     expect([recognizedFile(combined), recognizedFile(photo), isOtherPdf(photo), isOtherPhoto(photo)]).toEqual([true, true, false, true])
     expect(recognizedFile(f('x', { kind: 'other', fileName: 'notes.docx' }))).toBe(false)
-    // фото «Прочее» отмечено, только если паспорта и техпаспорта нет (09.12)
-    expect(defaultSelected([combined, photo, f('e', { kind: 'driverPassport' })])).toEqual(['m', 'e'])
-    expect(defaultSelected([combined, photo])).toEqual(['m', 'p'])
-    expect(defaultSelected([f('a'), combined])).toEqual(['a'])
+    // всё распознаваемое отмечено: фото КПП с камеры сохраняется как «Прочее» (09.12)
+    expect(defaultSelected([combined, photo, f('e', { kind: 'driverPassport' })])).toEqual(['m', 'p', 'e'])
+    expect(defaultSelected([f('a'), combined, f('x', { kind: 'other', fileName: 'notes.docx' })])).toEqual(['a', 'm'])
   })
   it('ошибки: занят — минуты, велик — МБ, прочие — свои ключи', () => {
     expect(fromDocsError(Object.assign(new Error(), { response: { status: 503, data: { title: 'AiExtraction.Busy', retryAfterMin: 3 } } })))

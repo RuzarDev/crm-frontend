@@ -172,6 +172,8 @@ export function primaryAction(card: TruckCard, t: Translate): Primary {
   if (stage === 5) {
     // Присоединённая к общей ПИ партия «ТД подана» получает от главной (01.12.2026) — её не предлагаем.
     const p = sortedParties(card).find((x) => !x.submittedAtUtc && !x.leadPartyId)
+    // Аудит 09.12.2026: сервер не принимает «ТД подана» без «ПИ подана» (pi_required) — кнопку не предлагаем, называем причину.
+    if (p && p.piSubmittedAtUtc === null) return { kind: 'none', reason: t(`${K}.error.pi_required`) }
     if (p) return { kind: 'submit', partyId: p.id, label: withParty(label, p) }
     return { kind: 'none', reason: t(`${K}.truck.waitSubmitted`, { done: card.submittedCount, total }) }
   }

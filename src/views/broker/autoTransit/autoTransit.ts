@@ -107,6 +107,8 @@ export const ERROR_CODES = [
   'pi_already_submitted', 'pi_not_submitted', 'pi_number_locked', 'short_number_locked',
   // Общая ПИ (01.12.2026): ПИ/ТД присоединённой отмечаются на главной; главную с присоединёнными не удалить и не в архив.
   'linked_party', 'has_attached', 'has_group_pi',
+  // Аудит 09.12.2026: переводы были, кодов в списке не было — пользователь видел «Действие не выполнено».
+  'pi_required', 'td_submitted', 'pi_submitted', 'party_deleted',
 ] as const
 
 export const errorKey = (code: string): string =>

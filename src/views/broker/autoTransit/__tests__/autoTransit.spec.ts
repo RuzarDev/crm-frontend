@@ -202,7 +202,7 @@ describe('autoTransit: переводы', () => {
     // «Валюта» в столбцах окна «Товары для КЕДЕН».
     expect(same(k).sort()).toEqual([
       'file.kind.invoice', 'journal.title', 'list.parties.one', 'list.title', 'party.addFile', 'party.fields.currency', 'party.fields.grossKg',
-      'party.invoice', 'settings.fileKinds.invoice', 'settings.title', 'stage.declaration', 'td.fromDocs.check.grossKg',
+      'party.invoice', 'settings.fileKinds.invoice', 'settings.title', 'stage.declaration', 'td.checks.source.invoice', 'td.fromDocs.check.grossKg',
       'td.fromDocs.fields.organizations_declarant', 'td.missing.goodsField.currency', 'td.fromDocs.fields.transit_docCurrencyCode', 'td.fromDocs.slot.invoice', 'td.kedenGoods.column.currency', 'td.totals.grossKg', 'uploadLink.kinds.invoice',
     ].sort())
     expect(same(e)).toEqual([])
