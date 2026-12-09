@@ -71,12 +71,13 @@ const blockersNow = computed(() => (card.value ? currentBlockers(card.value) : [
 
 // ---- Уход, пока файлы грузятся: после ухода очередь встаёт, оставшиеся не загрузятся — спрашиваем (как «Новая машина») ----
 const { confirm } = useConfirm()
-const uploadingNow = () => s.queue.pending.value > 0
+// Аудит 09.12.2026: незагрузившиеся фото («Повторить») после ухода пропадали без вопроса — на границе без связи снимок терялся.
+const uploadingNow = () => s.queue.pending.value > 0 || s.queue.failedCount.value > 0
 const askLeave = () => {
   if (!uploadingNow()) return true
   return confirm({
     title: t('broker.autoTransit.new.leave.title'),
-    content: t('broker.autoTransit.new.leave.uploading'),
+    content: s.queue.pending.value > 0 ? t('broker.autoTransit.new.leave.uploading') : t('broker.autoTransit.new.leave.failed', { n: s.queue.failedCount.value }),
     okText: t('broker.autoTransit.new.leave.ok'),
     cancelText: t('broker.autoTransit.new.leave.stay'),
     danger: true,

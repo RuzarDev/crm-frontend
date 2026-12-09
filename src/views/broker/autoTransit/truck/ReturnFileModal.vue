@@ -47,6 +47,7 @@ const onOk = async () => {
 <template>
   <ZModal
     :open="open"
+    :mask-closable="false"
     :title="t(`${M}.title`)"
     :ok-text="t(`${M}.ok`)"
     :confirm-loading="saving"
