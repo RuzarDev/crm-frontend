@@ -22,6 +22,21 @@ describe('fromDocs: слияние', () => {
     doc44: [doc('04021', 'INV-1', '2026-11-20T00:00:00'), doc('02015', 'CMR-9')],
   })
 
+  it('перевозчик из CMR (09.12): в пустую форму — добавляется, тот же — дозаполняется, другой названный — не меняется', () => {
+    const carrier = (o: Record<string, string | null> = {}) => ({ role: 'Перевозчик', subjectType: null, bin: null, name: null, countryCode: null, phone: null, email: null, ...o })
+    const docs: Partial<DeclarationData> = { carriers: [carrier({ name: 'ИП Карго', countryCode: 'KZ' })] as never }
+    const auto = dataToAuto({})
+    const empty = mergeFromDocuments(dataToDraft({}), auto, docs, 'add').draft.carriers
+    expect(empty).toHaveLength(1)
+    expect(empty[0]).toMatchObject({ name: 'ИП Карго', countryCode: 'KZ' })
+    const same = mergeFromDocuments(dataToDraft({ carriers: [carrier({ name: 'ип карго', bin: '123' })] as never }), auto, docs, 'add').draft.carriers
+    expect(same).toHaveLength(1)
+    expect(same[0]).toMatchObject({ name: 'ип карго', bin: '123', countryCode: 'KZ' })
+    const other = mergeFromDocuments(dataToDraft({ carriers: [carrier({ name: 'ТОО Другой' })] as never }), auto, docs, 'add').draft.carriers
+    expect(other).toHaveLength(1)
+    expect(other[0]).toMatchObject({ name: 'ТОО Другой', countryCode: null })
+  })
+
   it('пустые поля заполняются, заполненные не трогаются', () => {
     const draft = dataToDraft({
       transit: { docCurrencyCode: 'EUR', totalValue: null } as never,

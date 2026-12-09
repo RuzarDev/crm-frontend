@@ -51,8 +51,6 @@ type StringKey = { [K in keyof ReestrTransitFields]: ReestrTransitFields[K] exte
 const setStr = (key: StringKey, v: unknown) => setT(key, str(v))
 
 const purposeOptions = computed(() => refs.classifierOptions('presentation-purpose'))
-const entryOptions = computed(() => refs.classifierOptions('entry-method'))
-const directionOptions = computed(() => refs.classifierOptions('movement-direction'))
 const usedOptions = computed(() => refs.classifierOptions('used-as-declaration'))
 const modeOptions = computed(() => refs.classifierOptions('transport-mode'))
 const docTypeOptions = computed(() => refs.classifierOptions('2009'))
@@ -76,12 +74,8 @@ const officeError = computed(() => departureOfficeTooLong(props.draft.transit.de
           <ZField :label="tr('purpose')">
             <ZSelect :value="draft.transit.purposeCode" :options="purposeOptions" show-search allow-clear :disabled="readonly" :placeholder="ph(readonly, tr('choose'))" :class="boxCtl" data-f="purposeCode" @update:value="setStr('purposeCode', $event)" />
           </ZField>
-          <ZField :label="tr('entryMethod')">
-            <ZSelect :value="draft.transit.entryMethodCode" :options="entryOptions" show-search allow-clear :disabled="readonly" :placeholder="ph(readonly, tr('choose'))" :class="boxCtl" data-f="entryMethodCode" @update:value="setStr('entryMethodCode', $event)" />
-          </ZField>
-          <ZField :label="tr('direction')">
-            <ZSelect :value="draft.transit.movementDirectionCode" :options="directionOptions" show-search allow-clear :disabled="readonly" :placeholder="ph(readonly, tr('choose'))" :class="boxCtl" data-f="movementDirectionCode" @update:value="setStr('movementDirectionCode', $event)" />
-          </ZField>
+          <!-- «Способ ввоза» и «Направление перемещения» у авто-ПИ не выбираются: КЕДЕН ставит их сам («Авто», «ПИ»), черновик
+               создаётся с ними всегда (09.12.2026). Сохранённые ранее значения в данных остаются. -->
           <ZField :label="tr('usedAsDeclaration')">
             <ZSelect :value="draft.transit.usedAsDeclarationCode" :options="usedOptions" show-search allow-clear :disabled="readonly" :placeholder="ph(readonly, tr('choose'))" :class="boxCtl" data-f="usedAsDeclarationCode" @update:value="setStr('usedAsDeclarationCode', $event)" />
           </ZField>
