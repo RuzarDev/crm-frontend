@@ -1493,6 +1493,7 @@ export default {
         failed: 'The server did not accept the file',
         tooBig: 'The file is too large',
         tooBigMb: 'The file is larger than {mb} MB — compress it or take the photo again',
+        sentCount: 'Files sent: {n}',
         tooBigName: '{name}: the file is larger than {mb} MB',
       },
     },

@@ -1,4 +1,5 @@
 import { computed, getCurrentInstance, markRaw, onBeforeUnmount, ref } from 'vue'
+import { shrinkPhoto } from './shrinkPhoto'
 import * as api from '@/api/autoTransit'
 import type { TruckCard, UploadOpts } from '@/api/autoTransit'
 import { errorKey } from '../autoTransit'
@@ -13,6 +14,8 @@ import { errorKey } from '../autoTransit'
 export type QueueState = 'queued' | 'uploading' | 'done' | 'failed'
 
 export interface QueueItem {
+  /** Сжатие фото уже пробовали (shrinkPhoto) — повтор не сжимает снова. */
+  shrunk?: boolean
   /** Ключ строки (для v-for). */
   key: number
   name: string
@@ -183,6 +186,17 @@ export function useUploadQueue(truckId: () => string | null, o: UploadQueueOptio
         try {
           const { partyId, kind } = it.opts
           const up: UploadOpts = { ...(partyId ? { partyId } : {}), ...(kind ? { kind } : {}) }
+          // Фото телефона сжимается один раз (повтор шлёт уже сжатое); имя и размер строки — как у отправляемого файла.
+          if (!it.shrunk) {
+            it.shrunk = true
+            const small = await shrinkPhoto(it.file)
+            if (small !== it.file) {
+              it.file = markRaw(small)
+              it.size = small.size
+              it.name = small.name
+            }
+            if (!alive) break
+          }
           const progress = (fraction: number) => { if (alive && it.state === 'uploading') it.progress = Math.round(fraction * 100) }
           const res = o.send ? await o.send(id, it.file, up, progress) : await api.uploadFile(id, it.file, up, progress, { silent: true })
           if (!alive) break
