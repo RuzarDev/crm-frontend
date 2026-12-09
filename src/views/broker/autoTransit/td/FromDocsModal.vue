@@ -144,8 +144,11 @@ const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
     :title="t(`${F}.title`)"
     :footer="false"
     :width="600"
+    :mask-closable="false"
+    :keyboard="!running"
+    :closable="!running"
     data-from-docs-modal
-    @update:open="emit('update:open', $event)"
+    @update:open="!running && emit('update:open', $event)"
   >
     <div class="flex min-w-0 flex-col gap-3">
       <template v-if="step === 'pick'">
@@ -189,7 +192,7 @@ const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
           </ul>
         </ZAlert>
         <div class="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
-          <ZButton class="max-sm:h-11 max-sm:flex-1" @click="emit('update:open', false)">{{ t(`${F}.cancel`) }}</ZButton>
+          <ZButton class="max-sm:h-11 max-sm:flex-1" :disabled="running" @click="emit('update:open', false)">{{ t(`${F}.cancel`) }}</ZButton>
           <ZButton variant="primary" class="max-sm:h-11 max-sm:flex-1" :loading="running" :disabled="!canRun" data-from-docs-run @click="recognize">{{ t(`${F}.run`) }}</ZButton>
         </div>
         <p v-if="running" class="m-0 text-xs text-muted" role="status">{{ t(`${F}.running`) }}</p>

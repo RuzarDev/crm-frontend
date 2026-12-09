@@ -35,6 +35,10 @@ export interface Td {
   totals: ComputedRef<TotalsRow[]>
   /** Сверка полей (03.12.2026): из последнего GET, после «Заполнить из документов» — из его ответа. */
   checks: Ref<FieldCheck[]>
+  /** Несохранённые правки этой вкладки, пережившие перезагрузку или повторный вход (время сохранения, мс); null — нет. */
+  recoverable: Ref<number | null>
+  restoreLocal(): void
+  discardLocal(): void
   load(): Promise<void>
   save(): Promise<boolean>
   reload(): Promise<void>
@@ -125,6 +129,43 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     void nextTick(() => { if (my === snapSeq) snapshot.value = JSON.stringify(draft) })
   }
 
+  // ---- Локальный черновик (аудит 09.12.2026) ----
+  // Сессия истекла посреди заполнения → 401 → страница входа: несохранённая ПИ пропадала. Правки лежат в sessionStorage
+  // этой вкладки (в форме есть данные водителя — закрытие вкладки их стирает), ключ — партия, годность — та же версия ПИ.
+  const LOCAL_TTL_MS = 12 * 60 * 60 * 1000
+  const localKey = () => `zircon.autoTransit.piDraft.${partyId()}`
+  const recoverable = ref<number | null>(null)
+  type LocalDraft = { version: number; at: number; draft: RecordDraft; auto: AutoPart }
+  const readLocal = (): LocalDraft | null => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(localKey()) ?? 'null') as LocalDraft | null
+      return v && typeof v.version === 'number' && typeof v.at === 'number' && v.draft && v.auto ? v : null
+    } catch {
+      return null
+    }
+  }
+  const dropLocal = () => {
+    try { sessionStorage.removeItem(localKey()) } catch { /* хранилище недоступно — нечего удалять */ }
+  }
+  const offerLocal = (fresh: DeclarationResponse) => {
+    const v = readLocal()
+    const ok = !!v && !fresh.readOnly && v.version === fresh.version && Date.now() - v.at < LOCAL_TTL_MS
+      && (JSON.stringify(v.draft) !== JSON.stringify(dataToDraft(fresh.data)) || JSON.stringify(v.auto) !== JSON.stringify(dataToAuto(fresh.data)))
+    recoverable.value = ok ? v!.at : null
+    if (!ok) dropLocal()
+  }
+  const restoreLocal = () => {
+    const v = readLocal()
+    recoverable.value = null
+    if (!v || readOnlyNow()) return
+    setDraft(v.draft, true)
+    setAuto(v.auto)
+  }
+  const discardLocal = () => {
+    recoverable.value = null
+    dropLocal()
+  }
+
   /** Свежий ответ; base — от чего шли текущие правки (null — заменить черновик целиком). */
   const apply = (fresh: DeclarationResponse, base: RecordDraft | null, inPlace = false, baseAuto: string | null = null) => {
     response.value = fresh
@@ -174,6 +215,7 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
       const fresh = await getDeclaration(truckId(), partyId())
       if (my !== seq) return
       apply(fresh, null)
+      offerLocal(fresh)
     } catch (e) {
       if (my !== seq) return
       if ([404, 403, 400].includes(statusOf(e) ?? 0)) notFound.value = true
@@ -277,7 +319,27 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
 
   function readOnlyNow() { return response.value?.readOnly ?? true }
 
-  watch(() => [truckId(), partyId()] as const, () => { void load() }, { immediate: true })
+  // Правки пишутся в хранилище вкладки с задержкой; сохранили или отменили — запись убирается. Пока предлагается
+  // восстановление, запись не трогаем: первая же своя правка означает «продолжаю без восстановления».
+  let localTimer: ReturnType<typeof setTimeout> | undefined
+  watch(() => [dirty.value, draftJson.value, autoDirty.value ? JSON.stringify(auto) : ''] as const, ([isDirty]) => {
+    clearTimeout(localTimer)
+    if (!response.value || readOnlyNow()) return
+    if (!isDirty) {
+      if (recoverable.value === null) dropLocal()
+      return
+    }
+    recoverable.value = null
+    localTimer = setTimeout(() => {
+      try {
+        sessionStorage.setItem(localKey(), JSON.stringify({
+          version: response.value?.version ?? 0, at: Date.now(), draft: plain(draft), auto: plain(auto),
+        } satisfies LocalDraft))
+      } catch { /* переполнено или недоступно — работаем без локального черновика */ }
+    }, 800)
+  })
+
+  watch(() => [truckId(), partyId()] as const, () => { recoverable.value = null; void load() }, { immediate: true })
 
   return {
     draft,
@@ -287,6 +349,7 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     missing: computed(() => response.value?.missing ?? []),
     version: computed(() => response.value?.version ?? null),
     loading, notFound, loadError, reloading, saving, saveError, dirty, changed, auto, totals: totalsRows, checks,
+    recoverable, restoreLocal, discardLocal,
     load, save, reload, revert, applyCopy: doApplyCopy, applyFromDocuments: doApplyFromDocuments, groupGoods: doGroupGoods,
   }
 }
