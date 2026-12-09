@@ -109,6 +109,8 @@ export const ERROR_CODES = [
   'linked_party', 'has_attached', 'has_group_pi',
   // Аудит 09.12.2026: переводы были, кодов в списке не было — пользователь видел «Действие не выполнено».
   'pi_required', 'td_submitted', 'pi_submitted', 'party_deleted',
+  // Общая ПИ: правка получателя, отправителя или валюты партии в группе.
+  'mismatch',
 ] as const
 
 export const errorKey = (code: string): string =>
