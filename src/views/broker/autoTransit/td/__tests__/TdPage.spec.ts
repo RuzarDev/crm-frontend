@@ -494,6 +494,16 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
     expect(text(row.text())).toBe('Места: товары 10, в партии не указано')
   })
 
+  it('показ 09.12: в партии не внесён ни один итог — спокойная плашка, не красная', async () => {
+    const data = fullData({ goods: [{ ...fullData().goods[0]!, packagesCount: 10, grossWeightKg: 19000, customsValue: 100 }] })
+    await open(response({ data, totalsCheck: { places: { goods: 10, party: 0 }, grossKg: { goods: 19000, party: null }, value: { goods: 100, party: 0 } } }))
+    const banner = w.get('[data-td-totals]')
+    expect(banner.attributes('data-td-totals-empty-party')).toBeDefined()
+    expect(banner.attributes('role')).toBe('status')
+    expect(banner.classes()).not.toContain('bg-tone-danger-bg')
+    expect(text(banner.text())).toContain('Итоги партии не внесены')
+  })
+
   it('места: 3 товара на одной паллете — «Распределить 1 мест по весу» даёт 1/0/0 по брутто, плашка уходит', async () => {
     const g0 = fullData().goods[0]!
     const data = fullData({ goods: [

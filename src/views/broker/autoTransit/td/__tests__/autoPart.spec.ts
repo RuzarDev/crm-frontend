@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AutoVehicle } from '@/api/autoTransit'
 import {
   autoToData, dataExtras, dataToAuto, dataToDraft, draftToData, missingLabel, missingSection, missingTarget, newVehicle,
-  removeVehicle, totalsMismatch, vehiclesState, applyVehiclePair, currentVehiclePair, firstHitch, VEHICLE_PAIRS,
+  removeVehicle, totalsMismatch, partyTotalsEmpty, vehiclesState, applyVehiclePair, currentVehiclePair, firstHitch, VEHICLE_PAIRS,
 } from '../tdModel'
 import { fullData, manyGoods } from './tdFixture'
 
@@ -147,6 +147,12 @@ describe('tdModel: сравнение итогов с партией', () => {
     ])
     // Ни в товарах, ни в партии ничего — сравнивать нечего.
     expect(totalsMismatch(check({ value: [0, 0], places: [null, null] }))).toEqual([])
+  })
+
+  it('итоги партии не внесены вовсе — partyTotalsEmpty; внесён хоть один — нет', () => {
+    expect(partyTotalsEmpty(check({ places: [6, 0], grossKg: [100, null], value: [10, 0] }))).toBe(true)
+    expect(partyTotalsEmpty(check({ places: [6, 0], grossKg: [100, 100], value: [10, 0] }))).toBe(false)
+    expect(partyTotalsEmpty(null)).toBe(false)
   })
 
   it('товаров нет — строку не показываем (о пустых товарах говорит «Не заполнено»)', () => {
