@@ -977,8 +977,6 @@ export default {
           line: 'goods {goods}, batch {party}',
           hint: 'Exact comparison, no rounding: KEDEN rejects even a 500 g difference. Fix the goods or the batch totals.',
           linePartyMissing: 'goods {goods}, not entered in the batch',
-          titlePartyEmpty: 'Batch totals are not entered — no cross-check was made',
-          hintPartyEmpty: 'Totals by goods are below. To have Zircon cross-check them, enter places, gross weight and value in the batch card (“Edit”).',
           distribute: 'Distribute {n} places by weight',
         },
         title: 'PI / TD',

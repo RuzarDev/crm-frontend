@@ -121,7 +121,7 @@ const totalsLines = computed(() => totals.value.map((r) => {
     partyMissing: !!r.partyMissing, partyPlaces: r.key === 'places' && !r.partyMissing ? r.party : null,
   }
 }))
-/** Итоги партии не внесены вовсе — не расхождение: спокойная плашка вместо красной. */
+/** Итоги партии не внесены вовсе — сверять не с чем, плашки нет: при сохранении ПИ карточка партии дополнится итогами из ПИ. */
 const totalsPartyEmpty = computed(() => partyTotalsEmpty(response.value?.totalsCheck))
 // «Распределить места по весу» (решение владельца 30.11): места партии делятся между товарами по брутто, остальным 0.
 const distributePlaces = (total: number) => {
@@ -658,15 +658,13 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
       </ZAlert>
 
       <section
-        v-if="totalsLines.length"
-        :role="totalsPartyEmpty ? 'status' : 'alert'"
-        class="flex min-w-0 flex-col gap-2 rounded-panel border px-4 py-3"
-        :class="totalsPartyEmpty ? 'border-line bg-surface' : 'border-tone-danger-fg bg-tone-danger-bg text-tone-danger-fg'"
+        v-if="totalsLines.length && !totalsPartyEmpty"
+        role="alert"
+        class="flex min-w-0 flex-col gap-2 rounded-panel border border-tone-danger-fg bg-tone-danger-bg px-4 py-3 text-tone-danger-fg"
         aria-labelledby="td-totals-title"
         data-td-totals
-        :data-td-totals-empty-party="totalsPartyEmpty ? '' : undefined"
       >
-        <h2 id="td-totals-title" class="m-0 text-base leading-6 font-semibold">{{ t(totalsPartyEmpty ? `${T}.totals.titlePartyEmpty` : `${T}.totals.title`) }}</h2>
+        <h2 id="td-totals-title" class="m-0 text-base leading-6 font-semibold">{{ t(`${T}.totals.title`) }}</h2>
         <ul role="list" class="m-0 flex min-w-0 list-none flex-col gap-1 p-0 text-sm">
           <li v-for="l in totalsLines" :key="l.key" class="min-w-0 [overflow-wrap:anywhere]" :data-td-totals-row="l.key">
             <span class="font-semibold">{{ l.label }}:</span>{{ ' ' }}
@@ -684,7 +682,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
             >{{ t(`${T}.totals.distribute`, { n: l.partyPlaces }) }}</ZButton>
           </li>
         </ul>
-        <p class="m-0 text-xs">{{ t(totalsPartyEmpty ? `${T}.totals.hintPartyEmpty` : `${T}.totals.hint`) }}</p>
+        <p class="m-0 text-xs">{{ t(`${T}.totals.hint`) }}</p>
       </section>
 
       <section
