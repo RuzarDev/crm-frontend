@@ -1183,6 +1183,12 @@ export interface ReestrGoodsItemInput {
   quantityTypeCode: string | null
   customsValue: number | null
   currency: string | null
+  /**
+   * Авто-транзит (11.12.2026): количество упаковок (с упаковочного листа; packagesCount — грузовые места, с CMR) и код
+   * вида упаковки товара (классификатор 2013). Необязательные; в ЖД-реестре не используются и сервером там не хранятся.
+   */
+  packageQuantity?: number | null
+  packageTypeCode?: string | null
 }
 
 export interface ReestrDoc44ItemInput {

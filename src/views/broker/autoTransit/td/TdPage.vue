@@ -872,7 +872,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
             <SectionCarriers :draft="draft" :readonly="readOnly" />
             <TdSectionVehicles :auto="auto" :readonly="readOnly" />
             <SectionSeals :draft="draft" :readonly="readOnly" />
-            <SectionGoods :draft="draft" :readonly="readOnly" workbook>
+            <SectionGoods :draft="draft" :readonly="readOnly" workbook pack-fields>
               <template #actions-lead>
                 <ZButton v-if="groupable.lines" variant="ghost" class="max-sm:h-11" data-goods-group @click="groupGoods">
                   {{ t(`${T}.group.goodsButton`, { n: groupable.lines }) }}

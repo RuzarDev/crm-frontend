@@ -10,6 +10,17 @@ describe('tdModel: dataToDraft / draftToData', () => {
     expect(draftToData(draft)).toEqual(data)
   })
 
+  it('упаковка товара уходит в PUT всегда: пустая — как null, заданная — как есть («нет поля ≠ null», 11.12.2026)', () => {
+    const data = fullData({ goods: manyGoods(2) })
+    const draft = dataToDraft(data)
+    draft.goods[1]!.packageQuantity = 150
+    draft.goods[1]!.packageTypeCode = 'CT'
+    const back = draftToData(draft).goods
+    expect(back[0]).toMatchObject({ packageQuantity: null, packageTypeCode: null })
+    expect('packageQuantity' in back[0]! && 'packageTypeCode' in back[0]!).toBe(true)
+    expect(back[1]).toMatchObject({ packageQuantity: 150, packageTypeCode: 'CT' })
+  })
+
   it('300 товаров с дробными брутто и стоимостью — без потерь и округления', () => {
     const data = fullData({ goods: manyGoods(300) })
     const back = draftToData(dataToDraft(data))

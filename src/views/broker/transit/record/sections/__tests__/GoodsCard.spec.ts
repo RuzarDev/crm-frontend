@@ -26,10 +26,10 @@ const PickerStub = defineComponent({
 const stubs = { ZSelect: SelectStub, TnvedPickerModal: PickerStub }
 
 let w: VueWrapper
-const mountCard = async (item: ReestrGoodsItemInput, o: { readonly?: boolean; expanded?: boolean } = {}) => {
+const mountCard = async (item: ReestrGoodsItemInput, o: { readonly?: boolean; expanded?: boolean; packFields?: boolean } = {}) => {
   const it = reactive(item) as ReestrGoodsItemInput
   w = mountWithI18n(GoodsCard, {
-    props: { item: it, index: 1, readonly: o.readonly ?? false, expanded: o.expanded ?? true },
+    props: { item: it, index: 1, readonly: o.readonly ?? false, expanded: o.expanded ?? true, packFields: o.packFields },
     attachTo: document.body,
     global: { stubs },
   })
@@ -157,6 +157,22 @@ describe('GoodsCard — поля', () => {
     expect(f('tnvedCode').attributes('aria-invalid')).toBe('true')
     expect(Object.keys(item).sort()).toEqual(before)
     expect(JSON.stringify(item)).not.toMatch(/tnved(Invalid|Loading)/)
+  })
+})
+
+describe('GoodsCard — упаковка товара (авто-транзит, 11.12.2026)', () => {
+  it('без packFields полей нет (ЖД-запись)', async () => {
+    await mountCard(good())
+    expect(w.find('[data-goods-pack]').exists()).toBe(false)
+  })
+  it('packFields: «Количество упаковок» и «Вид упаковки» пишут в товар', async () => {
+    const item = await mountCard(good({ packagesCount: 4 }), { packFields: true })
+    expect(w.get('[data-goods-pack]').text()).toContain('Количество упаковок')
+    expect(w.get('[data-goods-pack]').text()).toContain('Вид упаковки')
+    await typeInto('packageQuantity', '150')
+    expect(item).toMatchObject({ packagesCount: 4, packageQuantity: 150 })
+    await f('packageTypeCode').get('[data-option="A1"]').trigger('click')
+    expect(item.packageTypeCode).toBe('A1')
   })
 })
 

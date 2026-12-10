@@ -635,9 +635,12 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
       await vi.waitFor(() => expect(clip).toHaveBeenCalledTimes(1))
       const tsv = clip.mock.calls[0]![0] as string
       const lines = tsv.split('\n')
-      expect(lines).toHaveLength(2)
-      expect(tsv).not.toContain('Код ТН ВЭД')
-      expect(lines[0]!.split('\t').slice(0, 5)).toEqual(['8471300000', 'Товар 1', lines[0]!.split('\t')[2], '1234.5678', 'USD'])
+      // 11.12.2026: формат файла декларантов — строка заголовков и 11 столбцов
+      expect(lines).toHaveLength(3)
+      expect(lines[0]!.split('\t')).toEqual(['код', 'наим', 'ВЕС', 'сумма', 'количество груз мест', 'вид упак', 'валюта', 'признак', 'информац об упак', 'вид инфо об упак', 'коли упак'])
+      const cells = lines[1]!.split('\t')
+      expect(cells).toHaveLength(11)
+      expect([cells[0], cells[1], cells[3], cells[6], cells[7]]).toEqual(['8471300000', 'Товар 1', '1234.5678', 'USD', '1'])
       await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Скопировано: 2 товаров'))
     })
 
@@ -663,8 +666,9 @@ describe('TdPage: ПИ под авто (очередь 3)', () => {
       await open(response({ data: fullData({ goods: manyGoods(1) }) }))
       await openKeden()
       const rows = [...document.body.querySelectorAll('[data-td-keden-scheme-row]')].map((r) => text(r.textContent ?? ''))
-      expect(rows).toHaveLength(15)
-      expect(rows[0]).toBe('1. Код ТН ВЭД → *Код ТН ВЭД')
+      expect(rows).toHaveLength(11)
+      expect(rows[0]).toBe('1. код — Код ТН ВЭД → *Код ТН ВЭД')
+      expect(rows[10]).toBe('11. коли упак — Количество упаковок → *Количество упаковок')
       expect(rows.join(' ')).not.toContain('broker.autoTransit')
     })
 
