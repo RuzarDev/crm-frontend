@@ -111,6 +111,8 @@ describe('TdPage: «Заполнить из документов»', () => {
     expect(text(w.get('[data-td-auto-grouped]').text())).toContain('строк 3, позиций 1')
     expect(text(document.body.textContent ?? '')).toContain('Purlin; Stair; Plane frame')
     expect((w.get('[data-f="totalValue"]').element as HTMLInputElement).value.replace(/\s/g, '')).toContain('301083')
+    // Позиция одна — её стоимость и брутто равны итогам документа, а не сумме прочитанных строк (30 и 175 → 301 083,5 и 175).
+    expect(w.get('[data-goods-card]').text().replace(/\s/g, '')).toContain('301083,5')
     await w.get('[data-td-ungroup]').trigger('click')
     await settle()
     expect(w.findAll('[data-goods-card]')).toHaveLength(3)

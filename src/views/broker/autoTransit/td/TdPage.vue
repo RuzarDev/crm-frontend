@@ -447,11 +447,26 @@ const kedenStale = computed(() => isDraft.value || dirty.value)
 // и предупреждения разбора) и «Документы не сходятся» (места, брутто, госномер по CMR, инвойсу, упаковочному).
 // Ничего не сохраняется до «Сохранить»; плашки живут до ухода со страницы или «Скрыть».
 // shallowRef: строки хранятся как есть, без реактивной обёртки (их потом копирует structuredClone).
-const autoGrouped = shallowRef<{ lines: typeof draft.goods; from: number; to: number } | null>(null)
+const autoGrouped = shallowRef<{ lines: typeof draft.goods; from: number; to: number; conflicts: FromDocsConflict[] } | null>(null)
+/** Единственная позиция с итогами «Основного» (стоимость, брутто, места), если они заданы; иначе null — менять нечего. */
+const singleFromTotals = (goods: typeof draft.goods, transit: typeof draft.transit): typeof draft.goods | null => {
+  if (goods.length !== 1) return null
+  const tr = transit as unknown as Record<string, unknown>
+  const pos = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
+  const g = goods[0]!
+  const next = {
+    ...(JSON.parse(JSON.stringify(toRaw(g))) as typeof g),
+    customsValue: pos(tr.totalValue) ?? g.customsValue, grossWeightKg: pos(tr.grossWeightKg) ?? g.grossWeightKg,
+    packagesCount: pos(tr.cargoPlacesCount) ?? g.packagesCount,
+  }
+  return next.customsValue === g.customsValue && next.grossWeightKg === g.grossWeightKg && next.packagesCount === g.packagesCount ? null : [next]
+}
 const ungroupGoods = () => {
   const g = autoGrouped.value
   if (!g) return
   td.setGoods(g.lines)
+  // Расхождения по строкам снова к месту.
+  if (g.conflicts.length && fromDocsReport.value) fromDocsReport.value = { ...fromDocsReport.value, conflicts: [...fromDocsReport.value.conflicts, ...g.conflicts] }
   autoGrouped.value = null
 }
 watch(() => [truckId.value, partyId.value, response.value?.version] as const, () => { autoGrouped.value = null })
@@ -501,13 +516,17 @@ const applyFromDocs = async (r: FromDocumentsResult, mode: GoodsMode): Promise<b
   if (!mixed && groupPreview(draft.goods).lines) {
     const lines = JSON.parse(JSON.stringify(toRaw(draft.goods))) as typeof draft.goods
     td.groupGoods()
-    autoGrouped.value = { lines, from: lines.length, to: draft.goods.length }
+    // Осталась одна позиция — её стоимость, брутто и места равны итогам документа (сумма прочитанных строк бывает неполной).
+    const one = singleFromTotals(draft.goods, draft.transit)
+    if (one) td.setGoods(one)
+    autoGrouped.value = { lines, from: lines.length, to: draft.goods.length, conflicts: (r.conflicts ?? []).filter((c) => c.field.startsWith('goods[')) }
   }
   td.checks.value = r.checks ?? []
   // Догадки кода Zircon AI у товаров без кода (27.11.2026) — первой строкой замечаний, в графу не подставляются.
   const guess = hsGuessText(hsGuessesFromAutoTransit(r), t)
   const report: FromDocsReport = {
-    conflicts: r.conflicts ?? [],
+    // После группировки расхождения по строкам товаров ссылаются на строки, которых уже нет, — не показываем.
+    conflicts: (r.conflicts ?? []).filter((c) => !autoGrouped.value || !c.field.startsWith('goods[')),
     warnings: [...(guess ? [guess] : []), ...clashes.map(partyClashText), ...(r.warnings ?? [])],
     mismatch: documentsMismatch(r.documentsCheck),
   }
@@ -532,6 +551,7 @@ const splitShipments = async (r: FromDocumentsResult): Promise<boolean> => {
       // Как в открытой ПИ: товары с одним кодом — одной позицией; число позиций — по списку.
       merged.draft.goods = groupGoodsByCode(merged.draft.goods)
       if (merged.draft.goods.length) (merged.draft.transit as unknown as Record<string, unknown>).goodsQuantity = merged.draft.goods.length
+      merged.draft.goods = singleFromTotals(merged.draft.goods, merged.draft.transit) ?? merged.draft.goods
       await saveDeclaration(truckId.value, fresh.id, { version: resp.version, data: draftToData(merged.draft, dataExtras(resp.data), merged.auto) })
       created++
     }
