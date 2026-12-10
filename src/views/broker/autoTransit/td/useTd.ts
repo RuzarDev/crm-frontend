@@ -1,5 +1,6 @@
 import { computed, nextTick, reactive, ref, shallowRef, toRaw, watch, type ComputedRef, type Ref } from 'vue'
 import { getDeclaration, saveDeclaration, type CopyMatch, type DeclarationData, type DeclarationMissing, type DeclarationResponse, type FieldCheck } from '@/api/autoTransit'
+import type { ReestrGoodsItemInput } from '@/types/api'
 import { i18n } from '@/i18n'
 import { message } from '@/ui/message'
 import { useGoodsTotalsSync, writeGoodsTotals } from '@/views/broker/transit/record/goodsTotalsSync'
@@ -55,6 +56,8 @@ export interface Td {
   applyFromDocuments(data: Partial<DeclarationData>, mode: GoodsMode): PartyClash[]
   /** Сгруппировать товары по коду (03.12.2026); число позиций (гр. 5) — по новому списку, итоги не меняются. */
   groupGoods(): void
+  /** Вернуть товары по строкам документа (отмена автогруппировки, 10.12.2026); итоги «Основного», кроме числа позиций, не меняются. */
+  setGoods(goods: ReestrGoodsItemInput[]): void
 }
 
 const statusOf = (e: unknown): number | undefined => (e as { response?: { status?: number } })?.response?.status
@@ -317,6 +320,12 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     writeGoodsTotals(draft.goods, draft.transit, ['items'])
   }
 
+  const doSetGoods = (goods: ReestrGoodsItemInput[]) => {
+    if (readOnlyNow()) return
+    setDraft({ ...plain(draft), goods: structuredClone(goods) }, true)
+    writeGoodsTotals(draft.goods, draft.transit, ['items'])
+  }
+
   const draftJson = computed(() => JSON.stringify(draft))
   const autoDirty = computed(() => autoSnap.value !== null && JSON.stringify(auto) !== autoSnap.value)
   const dirty = computed(() => (snapshot.value !== null && draftJson.value !== snapshot.value) || autoDirty.value)
@@ -368,6 +377,6 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     version: computed(() => response.value?.version ?? null),
     loading, notFound, loadError, reloading, saving, saveError, dirty, changed, auto, totals: totalsRows, checks,
     recoverable, restoreLocal, discardLocal,
-    load, save, reload, revert, applyCopy: doApplyCopy, applyFromDocuments: doApplyFromDocuments, groupGoods: doGroupGoods,
+    load, save, reload, revert, applyCopy: doApplyCopy, applyFromDocuments: doApplyFromDocuments, groupGoods: doGroupGoods, setGoods: doSetGoods,
   }
 }
