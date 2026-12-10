@@ -9,7 +9,7 @@ import ZButton from '@/components/z/ZButton.vue'
 import ZDropdown, { type ZDropdownItem } from '@/components/z/ZDropdown.vue'
 import ZEmpty from '@/components/z/ZEmpty.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
-import { blobErrorCode, downloadPartyDoc, kedenDraftOpenUrl, kedenDraftUrl, kedenHandoff, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
+import { addParty, getDeclaration, saveDeclaration, blobErrorCode, downloadPartyDoc, kedenDraftOpenUrl, kedenDraftUrl, kedenHandoff, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
@@ -31,7 +31,7 @@ import PlateTag from '../PlateTag.vue'
 import CopyTdModal, { type CopyResult } from './CopyTdModal.vue'
 import FromDocsModal from './FromDocsModal.vue'
 import KedenGoodsModal from './KedenGoodsModal.vue'
-import { conflictKey, defaultSelected, documentsMismatch, pickableFiles, wouldReplaceGoods, type DocCheckRow, type GoodsMode, type PartyClash } from './fromDocs'
+import { conflictKey, defaultSelected, documentsMismatch, mergeFromDocuments, pickableFiles, wouldReplaceGoods, type DocCheckRow, type GoodsMode, type PartyClash } from './fromDocs'
 import TdNav from './TdNav.vue'
 import TdSectionMain from './TdSectionMain.vue'
 import FieldChecksPanel from './FieldChecksPanel.vue'
@@ -39,7 +39,7 @@ import { checkViews } from './fieldChecks'
 import { partsHints } from './partsCheck'
 import { groupPreview } from './goodsGroup'
 import TdSectionVehicles from './TdSectionVehicles.vue'
-import { TD_SECTIONS, copyWouldReplace, dataToDraft, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, partyTotalsEmpty, type TdSectionKey, type TotalsRow } from './tdModel'
+import { TD_SECTIONS, copyWouldReplace, dataExtras, dataToAuto, dataToDraft, draftToData, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, partyTotalsEmpty, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
 
 // ТД партии «Авто-транзита» — /auto-transit/:id/parties/:partyId/td (очередь 2а, спека 2026-11-17). Разделы — те же,
@@ -496,6 +496,30 @@ const applyFromDocs = async (r: FromDocumentsResult, mode: GoodsMode): Promise<b
   message.success(t(`${T}.fromDocs.done`))
   return true
 }
+// Несколько накладных в машине (10.12.2026): первая поставка — в эту ПИ (не сохраняется, как обычно), на каждую следующую
+// создаётся партия, её ПИ собирается из черновика партии и данных своей накладной и сохраняется. Файлы остаются общими.
+const splitShipments = async (r: FromDocumentsResult): Promise<boolean> => {
+  const list = r.shipments ?? []
+  if (readOnly.value || list.length < 2) return false
+  if (!(await applyFromDocs(list[0]!.result, draft.goods.length ? 'replace' : 'add'))) return false
+  let created = 0
+  try {
+    for (const s of list.slice(1)) {
+      const card = await addParty(truckId.value, {})
+      const fresh = [...card.parties].sort((a, b) => b.number - a.number)[0]
+      if (!fresh) throw new Error('party')
+      const resp = await getDeclaration(truckId.value, fresh.id)
+      const merged = mergeFromDocuments(dataToDraft(resp.data), dataToAuto(resp.data), s.result.data, 'add')
+      await saveDeclaration(truckId.value, fresh.id, { version: resp.version, data: draftToData(merged.draft, dataExtras(resp.data), merged.auto) })
+      created++
+    }
+  } catch {
+    message.error(t(`${T}.fromDocs.shipments.failed`, { n: created }))
+    return created > 0
+  }
+  message.success(t(`${T}.fromDocs.shipments.done`, { n: created, cmr: list[0]!.cmrNumber }))
+  return true
+}
 // Сторона документа — другая организация, чем в форме (аудит 30.11): форма не тронута, декларант решает сам.
 const PARTY_ROLE_KEY: Record<string, string> = { 'Получатель': 'consignee', 'Отправитель': 'consignor', 'Декларант': 'declarant' }
 const partyClashText = (c: PartyClash): string => {
@@ -840,6 +864,7 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         :apply="applyFromDocs"
         :group-files="response.groupFiles ?? []"
         :auto-run="fromDocsAuto"
+        :split="splitShipments"
       />
 
       <RecordSaveBar

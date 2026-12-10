@@ -540,7 +540,22 @@ export interface FromDocsConflict { field: string; values: FromDocsConflictValue
 export interface DocValues<T> { cmr: T | null; invoice: T | null; packing: T | null }
 /** Сверка документов между собой: места, брутто, госномера («тягач / прицеп») по CMR, инвойсу и упаковочному. */
 export interface DocumentsCheck { places: DocValues<number>; grossKg: DocValues<number>; plates: DocValues<string> }
+/** Поставка машины с несколькими накладными (10.12.2026): что показать в выборе и фрагмент ПИ этой поставки. */
+export interface FromDocsShipment {
+  cmrNumber: string
+  invoiceNumber: string | null
+  recipient: string | null
+  goods: number
+  places: number | null
+  grossKg: number | null
+  value: number | null
+  currency: string | null
+  result: FromDocumentsResult
+}
+
 export interface FromDocumentsResult {
+  /** В документах несколько накладных с разным грузом — по фрагменту ПИ на каждую; иначе пусто (старый сервер — нет поля). */
+  shipments?: FromDocsShipment[]
   /** Фрагмент ПИ: нераспознанные разделы — null. В базу ничего не записано. */
   data: Partial<DeclarationData>
   /** Что распознано (ключи как у missing). */

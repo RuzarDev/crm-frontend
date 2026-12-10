@@ -1137,6 +1137,7 @@ export default {
           totalsKey: { places: 'packages', grossKg: 'gross weight', value: 'value' },
         },
         fromDocs: {
+          shipments: { title: 'The documents hold {n} waybills with different cargo — these are separate consignments', line: 'goods {goods}, places {places}, gross {gross} kg, value {value} {currency}', hint: '“Split”: the first waybill fills this PI, a consignment with its own PI is created for each of the others. The files stay as shared documents of the truck.', split: 'Split into {n} consignments', keepOne: 'Keep as one consignment', done: 'Consignments created: {n}. This PI holds waybill {cmr}: check it and save.', failed: 'Could not create every consignment (created: {n}). Check the truck card and retry.' },
           autoHint: 'Recognising the truck documents automatically. Empty PI fields will be filled, filled ones stay as they are. The driver passport and vehicle certificates are read only on our server.',
           button: 'Fill in from documents',
           title: 'Fill in from documents',
