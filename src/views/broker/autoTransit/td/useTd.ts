@@ -284,10 +284,28 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
 
   const doApplyFromDocuments = (data: Partial<DeclarationData>, mode: GoodsMode): PartyClash[] => {
     if (readOnlyNow()) return []
+    const mixed = mode === 'add' && draft.goods.length > 0
     const merged = mergeFromDocuments(plain(draft), plain(auto), data, mode)
     setDraft(merged.draft, true)
-    // «Заменить» и «добавить»: количество товаров, места, брутто и стоимость — по итоговому списку товаров.
-    if (Array.isArray(data.goods) && data.goods.length) writeGoodsTotals(draft.goods, draft.transit)
+    if (Array.isArray(data.goods) && data.goods.length) {
+      if (mixed) {
+        // К своим товарам добавили товары документов: итоги — по итоговому списку товаров.
+        writeGoodsTotals(draft.goods, draft.transit)
+      } else {
+        // Товары формы — только из документов (10.12.2026, реальный пакет: строки таблицы с фото прочитаны не все, их сумма
+        // 266 730 затирала «Итого» инвойса 301 083,5): места, брутто и стоимость — как в документе (сервер уже выбрал
+        // «Итого» и предупредил о расхождении), по строкам — только то, чего в документе нет. Число товаров — по списку.
+        const doc = (data.transit && typeof data.transit === 'object' ? data.transit : {}) as Record<string, unknown>
+        const tr = draft.transit as unknown as Record<string, unknown>
+        const bySum: ('places' | 'gross' | 'value')[] = []
+        for (const [key, from] of [['cargoPlacesCount', 'places'], ['grossWeightKg', 'gross'], ['totalValue', 'value']] as const) {
+          const v = doc[key]
+          if (typeof v === 'number' && v > 0) tr[key] = v
+          else bySum.push(from)
+        }
+        writeGoodsTotals(draft.goods, draft.transit, ['items', ...bySum])
+      }
+    }
     setAuto(merged.auto)
     return merged.partyClashes
   }
