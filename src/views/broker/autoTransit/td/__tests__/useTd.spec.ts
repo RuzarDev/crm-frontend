@@ -145,7 +145,7 @@ describe('useTd: сверка с сервером 7c905cb', () => {
     const body = api.saveDeclaration.mock.calls[0][2]
     expect(Object.keys(body.data).sort()).toEqual([
       'cargoOperations', 'carriers', 'containers', 'doc44', 'driver', 'futureBlock', 'goods', 'guarantees', 'identificationMeans', 'organizations',
-      'packages', 'packagingType', 'precedingDocs', 'sealNumber', 'transit', 'transportMeans', 'vehicles',
+      'packages', 'packagingType', 'precedingDocs', 'representative', 'sealNumber', 'transit', 'transportMeans', 'vehicles',
     ])
     expect(body.data.futureBlock).toEqual({ name: 'x' })
     // Старая ТД без машин и водителя: пустой список и null, ЖД-транспорт не тронут.

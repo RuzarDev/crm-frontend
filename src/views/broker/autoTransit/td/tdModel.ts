@@ -2,7 +2,7 @@
 // пункты «Не заполнено» → раздел и поле. Разделы views/broker/transit/record/sections/* правят RecordDraft;
 // у ТД нет строки ЖД-реестра, поэтому fields — пустой объект и в тело PUT не уходит.
 import { toRaw } from 'vue'
-import type { AutoDriver, AutoVehicle, AutoVehicleRole, CopyMatch, DeclarationData, DeclarationMissing, TotalsCheck } from '@/api/autoTransit'
+import type { AutoDriver, AutoRepresentative, AutoVehicle, AutoVehicleRole, CopyMatch, DeclarationData, DeclarationMissing, TotalsCheck } from '@/api/autoTransit'
 import type { ReestrGoodsItemInput, ReestrTransitFields } from '@/types/api'
 import { REESTR_TRANSIT_DEFAULTS } from '@/utils/reestrDtoMap'
 import { COLLECTION_SECTION, TRANSIT_FIELD_SECTION, type RecordDraft, type SectionKey } from '@/views/broker/transit/record/recordModel'
@@ -53,7 +53,7 @@ export function dataToDraft(data: Partial<DeclarationData> | null | undefined): 
 }
 
 /** Поля data, которые держат черновик и AutoPart; всё прочее верхнего уровня — «лишнее» (dataExtras). */
-const KNOWN_DATA_KEYS = new Set<string>(['sealNumber', 'packagingType', 'transit', ...COLLECTIONS, 'vehicles', 'driver'])
+const KNOWN_DATA_KEYS = new Set<string>(['sealNumber', 'packagingType', 'transit', ...COLLECTIONS, 'vehicles', 'driver', 'representative'])
 
 /**
  * Незнакомые поля верхнего уровня data (сервер новее фронта): черновик их не держит, поэтому useTd хранит их рядом
@@ -77,9 +77,15 @@ export function draftToData(draft: RecordDraft, extras: Record<string, unknown> 
 // ---- Машины и водитель (очередь 3, этап 1) ----
 
 /** Машины и водитель ПИ: держатся рядом с черновиком записи транзита (у RecordDraft таких полей нет). */
-export interface AutoPart { vehicles: AutoVehicle[]; driver: AutoDriver }
+export interface AutoPart {
+  vehicles: AutoVehicle[]
+  driver: AutoDriver
+  /** Представитель по доверенности (11.12.2026). Нет в старом локальном черновике — считается пустым. */
+  representative: AutoRepresentative
+}
 
 const DRIVER_KEYS = ['fullName', 'countryCode', 'docKindCode', 'docNumber', 'personalNumber'] as const
+export const REPRESENTATIVE_KEYS = ['fullName', 'iin', 'idDoc', 'address'] as const
 const ROLES: AutoVehicleRole[] = ['tractor', 'trailer', 'truck']
 /**
  * Тип ТС по классификатору 2024 по умолчанию: только у одиночного грузовика — 303 (в ТД КЕДЕН так у всех одиночных машин).
@@ -141,6 +147,18 @@ export const DEFAULT_VIN = '-'
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null)
 export const emptyDriver = (): AutoDriver => ({ fullName: null, countryCode: null, docKindCode: null, docNumber: null, personalNumber: null })
 
+export const emptyRepresentative = (): AutoRepresentative => ({ fullName: null, iin: null, idDoc: null, address: null })
+
+/** Представитель из произвольного значения (ответ сервера, строка списка настроек): незнакомое — пустой. */
+export function toRepresentative(raw: unknown): AutoRepresentative {
+  const r = emptyRepresentative()
+  if (isObj(raw)) for (const k of REPRESENTATIVE_KEYS) r[k] = strOrNull((raw as unknown as Record<string, unknown>)[k])
+  return r
+}
+
+/** ИИН представителя: пусто или 12 цифр. */
+export const iinValid = (v: string | null | undefined): boolean => !v || !v.trim() || /^\d{12}$/.test(v.trim())
+
 /** Машины и водитель из data ответа. Терпит старую ТД без полей и неполные строки. */
 export function dataToAuto(data: Partial<DeclarationData> | null | undefined): AutoPart {
   const d = (isObj(data) ? data : {}) as Partial<DeclarationData>
@@ -152,15 +170,23 @@ export function dataToAuto(data: Partial<DeclarationData> | null | undefined): A
   })
   const driver = emptyDriver()
   if (isObj(d.driver)) for (const k of DRIVER_KEYS) driver[k] = strOrNull((d.driver as unknown as Record<string, unknown>)[k])
-  return { vehicles, driver }
+  return { vehicles, driver, representative: toRepresentative(d.representative) }
 }
 
 const blank = (v: string | null | undefined) => !v || !v.trim()
 
-/** vehicles и driver для PUT: копия; водитель без единого значения — null (как «не заполнен» у старой ТД). */
-export function autoToData(auto: AutoPart): { vehicles: AutoVehicle[]; driver: AutoDriver | null } {
+/**
+ * vehicles, driver и representative для PUT: копия; водитель без единого значения — null (как «не заполнен» у старой ТД);
+ * представитель без единого значения — явный null (сервер очищает: «нет поля» он бы не тронул).
+ */
+export function autoToData(auto: AutoPart): { vehicles: AutoVehicle[]; driver: AutoDriver | null; representative: AutoRepresentative | null } {
   const a = clone(auto)
-  return { vehicles: a.vehicles, driver: DRIVER_KEYS.every((k) => blank(a.driver[k])) ? null : a.driver }
+  const rep = toRepresentative(a.representative)
+  return {
+    vehicles: a.vehicles,
+    driver: DRIVER_KEYS.every((k) => blank(a.driver[k])) ? null : a.driver,
+    representative: REPRESENTATIVE_KEYS.every((k) => blank(rep[k])) ? null : rep,
+  }
 }
 
 /** Новая строка: тип пуст у тягача и прицепа (выбирает декларант), грузовик 303; прицеп — со ссылкой на первый тягач списка; VIN «-». */

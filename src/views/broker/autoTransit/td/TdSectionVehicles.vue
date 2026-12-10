@@ -1,25 +1,27 @@
 <script setup lang="ts">
 import { normalizePlate } from '@/utils/plate'
-import { computed, useId } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhX } from '@phosphor-icons/vue'
 import ZCombobox from '@/components/z/ZCombobox.vue'
 import ZField from '@/components/z/ZField.vue'
 import ZInput from '@/components/z/ZInput.vue'
 import ZSelect from '@/components/z/ZSelect.vue'
-import type { AutoDriver, AutoVehicle, AutoVehicleRole } from '@/api/autoTransit'
+import { getSettings, type AutoDriver, type AutoRepresentative, type AutoVehicle, type AutoVehicleRole } from '@/api/autoTransit'
 import { useCountryAlpha2Options } from '@/composables/useCountryAlpha2Options'
 import type { ZOption } from '@/ui/options'
 import { useRecordRefs } from '@/views/broker/transit/record/sections/refs'
 import SectionAddButton from '@/views/broker/transit/record/sections/SectionAddButton.vue'
 import { boxCtl, ctl, grid, ph, str } from '@/views/broker/transit/record/sections/ui'
-import { DEFAULT_TYPE, VEHICLE_PAIRS, applyVehiclePair, currentVehiclePair, firstHitch, newVehicle, removeVehicle, type AutoPart, type VehiclePair } from './tdModel'
+import { DEFAULT_TYPE, REPRESENTATIVE_KEYS, VEHICLE_PAIRS, applyVehiclePair, currentVehiclePair, firstHitch, iinValid, newVehicle, removeVehicle, toRepresentative, type AutoPart, type VehiclePair } from './tdModel'
 import { upperCode } from '../truck/truckView'
 
 // «Машины и водитель» ПИ / ТД (очередь 3, спека 2026-11-25, 4.3) — вместо ЖД-разделов «Транспорт» и «Пломбы».
 // Машины: тягач / прицеп / грузовик, тип по классификатору 2024 (связка сцепки выбирается кнопкой, одиночный грузовик 303), госномер, страна (две буквы),
 // VIN (по умолчанию «-»), у прицепа — к какому тягачу. Водитель: ФИО, страна, вид и номер документа, личный номер.
-// Правит auto на месте (useTd держит снимок и dirty). Данные водителя — персональные: не логируем.
+// 11.12.2026: «Представитель по доверенности» — лицо, действующее от имени получателя (ФИО, ИИН, удостоверение, адрес);
+// необязательный, выбирается из списка фирмы (Настройки → Авто-транзит) с подстановкой всех полей и правится вручную.
+// Правит auto на месте (useTd держит снимок и dirty). Данные водителя и представителя — персональные: не логируем.
 const props = defineProps<{ auto: AutoPart; readonly: boolean }>()
 const { t } = useI18n()
 const V = 'broker.autoTransit.td.vehicles'
@@ -75,6 +77,36 @@ const setCountry = (target: { countryCode: string | null }, v: unknown) => {
   const code = upperCode(String(v ?? ''), 2)
   target.countryCode = code || null
 }
+
+// ---- представитель по доверенности ----
+const R = 'representative'
+/** Список представителей фирмы из настроек; не загрузился — блок работает без выбора (поля вводятся вручную). */
+const representatives = ref<AutoRepresentative[]>([])
+onMounted(async () => {
+  if (props.readonly) return
+  try {
+    const s = await getSettings()
+    representatives.value = (Array.isArray(s.representatives) ? s.representatives : []).map(toRepresentative).filter((r) => !!r.fullName?.trim())
+  } catch { /* без списка */ }
+})
+const representativeOptions = computed<ZOption[]>(() => representatives.value.map((r, i) => ({
+  value: String(i),
+  label: [r.fullName?.trim(), r.iin?.trim()].filter(Boolean).join(' · '),
+})))
+/** Строка списка, совпадающая с полями формы (чтобы выбор показывал текущего представителя). */
+const pickedRepresentative = computed(() => {
+  const i = representatives.value.findIndex((r) => REPRESENTATIVE_KEYS.every((k) => (r[k]?.trim() || '') === (props.auto.representative[k]?.trim() || '')))
+  return i >= 0 ? String(i) : null
+})
+const pickRepresentative = (raw: unknown) => {
+  if (props.readonly) return
+  const r = raw == null || raw === '' ? null : representatives.value[Number(raw)]
+  // Очистка выбора очищает поля: «без представителя».
+  for (const k of REPRESENTATIVE_KEYS) props.auto.representative[k] = r ? r[k] : null
+}
+const setRepresentative = (k: keyof AutoRepresentative, v: unknown) => { props.auto.representative[k] = str(v) }
+const setIin = (v: unknown) => { props.auto.representative.iin = str(String(v ?? '').replace(/\D/g, '').slice(0, 12)) }
+const iinError = computed(() => (iinValid(props.auto.representative.iin) ? undefined : tr(`${R}.iinInvalid`)))
 
 const deleteBtn = 'ml-auto inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-field border-0 bg-transparent p-0 text-ink-3 outline-hidden transition-colors hover:bg-tone-danger-bg hover:text-tone-danger-fg focus-visible:shadow-focus max-sm:size-11'
 const badge = 'inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-field bg-surface px-1.5 text-xs font-semibold text-ink tabular-nums shadow-[inset_0_0_0_1px_var(--color-line-strong)]'
@@ -175,6 +207,28 @@ const groupTitle = 'm-0 text-[13px] leading-5 font-semibold text-ink-2'
         </ZField>
         <ZField :label="tr('driver.personalNumber')">
           <ZInput :value="auto.driver.personalNumber" mono :maxlength="50" :disabled="readonly" :class="ctl" data-f="driver.personalNumber" @update:value="setDriver('personalNumber', $event)" />
+        </ZField>
+      </div>
+    </div>
+
+    <div role="group" aria-labelledby="td-vehicles-g-representative" class="flex min-w-0 flex-col gap-3" data-vehicles-representative>
+      <h3 id="td-vehicles-g-representative" :class="groupTitle">{{ tr('groupRepresentative') }}</h3>
+      <p class="m-0 text-xs leading-4 text-muted">{{ tr(`${R}.hint`) }}</p>
+      <div :class="grid">
+        <ZField v-if="!readonly && representativeOptions.length" :label="tr(`${R}.pick`)">
+          <ZSelect :value="pickedRepresentative" :options="representativeOptions" show-search allow-clear :placeholder="tr(`${R}.pickPlaceholder`)" :class="boxCtl" data-f="representative.pick" @update:value="pickRepresentative($event)" />
+        </ZField>
+        <ZField :label="tr(`${R}.fullName`)">
+          <ZInput :value="auto.representative.fullName" :maxlength="300" :disabled="readonly" :class="ctl" data-f="representative.fullName" @update:value="setRepresentative('fullName', $event)" />
+        </ZField>
+        <ZField :label="tr(`${R}.iin`)" :error="iinError">
+          <ZInput :value="auto.representative.iin" mono inputmode="numeric" :maxlength="12" :disabled="readonly" :class="ctl" data-f="representative.iin" @update:value="setIin($event)" />
+        </ZField>
+        <ZField :label="tr(`${R}.idDoc`)" :extra="readonly ? undefined : tr(`${R}.idDocHint`)">
+          <ZInput :value="auto.representative.idDoc" :maxlength="200" :disabled="readonly" :class="ctl" data-f="representative.idDoc" @update:value="setRepresentative('idDoc', $event)" />
+        </ZField>
+        <ZField :label="tr(`${R}.address`)">
+          <ZInput :value="auto.representative.address" :maxlength="500" :disabled="readonly" :class="ctl" data-f="representative.address" @update:value="setRepresentative('address', $event)" />
         </ZField>
       </div>
     </div>

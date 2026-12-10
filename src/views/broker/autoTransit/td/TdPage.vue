@@ -9,7 +9,7 @@ import ZButton from '@/components/z/ZButton.vue'
 import ZDropdown, { type ZDropdownItem } from '@/components/z/ZDropdown.vue'
 import ZEmpty from '@/components/z/ZEmpty.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
-import { addParty, getDeclaration, saveDeclaration, blobErrorCode, downloadPartyDoc, kedenDraftOpenUrl, kedenDraftUrl, kedenHandoff, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
+import { addParty, getDeclaration, saveDeclaration, blobErrorCode, downloadPartyDoc, partyDocExt, kedenDraftOpenUrl, kedenDraftUrl, kedenHandoff, getCopySource, getTruck, listCopySources, type DeclarationCopySource, type PartyRef, type PartyDocKind, type DeclarationMissing, type FromDocsConflict, type FromDocumentsResult } from '@/api/autoTransit'
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
@@ -53,6 +53,8 @@ import { useTd } from './useTd'
 // Этап 3 (спека 2026-11-25-auto-transit-docs): меню «Документы» — опись документов ТД и заготовка акта осмотра (.docx)
 // из сохранённой ПИ; при черновике или несохранённых правках пункты выключены с подсказкой «Сначала сохраните ПИ».
 // Этап 3б: третий пункт — договор экспедиции из шаблона фирмы; шаблона нет — 409 contract_template_missing, тост с подсказкой.
+// 11.12.2026: первым пунктом — «Книга документов (.xlsx)» из книги фирмы; шаблона нет — 409 workbook_template_missing, тост
+// отправляет в «Настройки → Авто-транзит».
 const { t, te, locale } = useI18n()
 const route = useRoute()
 const { confirm } = useConfirm()
@@ -400,6 +402,8 @@ async function sendToKeden() {
   }
 }
 const DOC_KINDS: { kind: PartyDocKind; label: string }[] = [
+  // 11.12.2026: книга документов фирмы (.xlsx) с заполненным «Лист1» — первым пунктом; прежние .docx — ниже.
+  { kind: 'workbook', label: 'workbook' },
   { kind: 'inventory', label: 'inventory' },
   { kind: 'inspection-act', label: 'act' },
   // Этап 3б: договор экспедиции из шаблона фирмы (Настройки → Авто-транзит).
@@ -421,13 +425,16 @@ const onDoc = async (key: string) => {
   }
   docBusy.value = true
   try {
-    const { blob, fileName } = await downloadPartyDoc(truckId.value, partyId.value, kind, `${kind}.docx`)
+    const { blob, fileName, warnings } = await downloadPartyDoc(truckId.value, partyId.value, kind, `${kind}.${partyDocExt(kind)}`)
     saveBlob(blob, fileName)
+    // Книга документов: часть ячеек не заполнена (подпись в шаблоне фирмы не совпала) — говорим, какие.
+    if (warnings) message.warning(t(`${T}.docs.workbookWarnings`, { fields: warnings }), 12)
   } catch (e) {
     // 409 перехватчик не показывает (silentStatuses): код — из ответа-Blob. Прочие ошибки — общий тост.
     if (statusOf(e) === 409) {
       const code = await blobErrorCode(e)
-      const key = code === 'declaration_not_saved' ? 'notSaved' : code === 'contract_template_missing' ? 'templateMissing' : 'failed'
+      const key = code === 'declaration_not_saved' ? 'notSaved' : code === 'contract_template_missing' ? 'templateMissing'
+        : code === 'workbook_template_missing' ? 'workbookTemplateMissing' : code === 'workbook_template_broken' ? 'workbookTemplateBroken' : 'failed'
       message.error(t(`${T}.docs.${key}`))
     }
   } finally {

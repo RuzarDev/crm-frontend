@@ -10,8 +10,9 @@ import ZInput from '@/components/z/ZInput.vue'
 import ZSelect from '@/components/z/ZSelect.vue'
 import ZSkeleton from '@/components/z/ZSkeleton.vue'
 import {
-  deleteContractTemplate, downloadContractTemplate, getSettings, saveSettings, uploadContractTemplate,
-  type AutoTransitSettings, type ContractTemplateInfo, type Doc44FileKind,
+  deleteContractTemplate, deleteWorkbookTemplate, downloadContractTemplate, downloadWorkbookTemplate, getSettings, saveSettings,
+  uploadContractTemplate, uploadWorkbookTemplate,
+  type AutoRepresentative, type AutoTransitSettings, type ContractTemplateInfo, type Doc44FileKind,
 } from '@/api/autoTransit'
 import { saveBlob } from '@/ui/download'
 import { useConfirm } from '@/ui/confirm'
@@ -41,6 +42,8 @@ const errors = ref<Record<string, string>>({})
 // Этап 3б: шаблон договора экспедиции живёт отдельно от формы — загрузка и удаление сразу, без «Сохранить».
 const contract = ref<ContractTemplateInfo | null>(null)
 const contractKeys = ref<string[]>([])
+// 11.12.2026: шаблон «Книги документов» (.xlsx) — так же отдельно от формы.
+const workbook = ref<ContractTemplateInfo | null>(null)
 
 const normalize = (s: AutoTransitSettings): AutoTransitSettings => ({
   guaranteeTypeCode: s.guaranteeTypeCode ?? null,
@@ -48,8 +51,13 @@ const normalize = (s: AutoTransitSettings): AutoTransitSettings => ({
   aeoCertificateNumber: s.aeoCertificateNumber ?? null,
   aeoCertificateDate: s.aeoCertificateDate ?? null,
   doc44Template: (Array.isArray(s.doc44Template) ? s.doc44Template : []).map((d) => ({ code: d.code ?? '', name: d.name ?? '', fileKind: d.fileKind ?? null })),
+  // 11.12.2026: представители по доверенности фирмы (выбор в ПИ). Персональные данные: не логируем.
+  representatives: (Array.isArray(s.representatives) ? s.representatives : []).map((r) => ({
+    fullName: r.fullName ?? '', iin: r.iin ?? '', idDoc: r.idDoc ?? '', address: r.address ?? '',
+  })),
 })
 const apply = (s: AutoTransitSettings) => {
+  if (s.workbookTemplate !== undefined) workbook.value = s.workbookTemplate ?? null
   if (s.contractTemplate !== undefined) contract.value = s.contractTemplate ?? null
   if (Array.isArray(s.contractKeys)) contractKeys.value = s.contractKeys
   draft.value = normalize(s)
@@ -75,7 +83,11 @@ const body = (d: AutoTransitSettings): AutoTransitSettings => ({
   aeoCertificateNumber: trimOrNull(d.aeoCertificateNumber),
   aeoCertificateDate: d.aeoCertificateDate || null,
   doc44Template: d.doc44Template.map((x) => ({ code: x.code.trim(), name: x.name.trim(), fileKind: x.fileKind ?? null })),
+  // Полностью пустые строки не отправляются.
+  representatives: reps(d).map((r) => ({ fullName: trimOrNull(r.fullName), iin: trimOrNull(r.iin), idDoc: trimOrNull(r.idDoc), address: trimOrNull(r.address) }))
+    .filter((r) => r.fullName || r.iin || r.idDoc || r.address),
 })
+const reps = (d: AutoTransitSettings): AutoRepresentative[] => d.representatives ?? []
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== saved.value)
 
 const { guaranteeTypes } = useLocalOptions()
@@ -102,11 +114,22 @@ const setKind = (i: number, v: unknown) => {
 }
 const str = (v: unknown): string | null => (v == null || v === '' ? null : String(v))
 
+/** Как на сервере: не больше 50 представителей. */
+const MAX_REPS = 50
+const addRep = () => { if (draft.value && reps(draft.value).length < MAX_REPS) (draft.value.representatives ??= []).push({ fullName: '', iin: '', idDoc: '', address: '' }) }
+const removeRep = (i: number) => { draft.value?.representatives?.splice(i, 1) }
+const setRepIin = (r: AutoRepresentative, v: unknown) => { r.iin = String(v ?? '').replace(/\D/g, '').slice(0, 12) }
+
 const validate = (d: AutoTransitSettings): Record<string, string> => {
   const e: Record<string, string> = {}
   d.doc44Template.forEach((x, i) => {
     if (!/^\d{5}$/.test(x.code.trim())) e[`doc44Template.${i}.code`] = t(`${S}.codeInvalid`)
     if (!x.name.trim()) e[`doc44Template.${i}.name`] = t(`${S}.nameRequired`)
+  })
+  reps(d).forEach((r, i) => {
+    const any = [r.fullName, r.iin, r.idDoc, r.address].some((v) => v && v.trim())
+    if (any && !r.fullName?.trim()) e[`representatives.${i}.fullName`] = t(`${S}.repNameRequired`)
+    if (r.iin?.trim() && !/^\d{12}$/.test(r.iin.trim())) e[`representatives.${i}.iin`] = t(`${S}.repIinInvalid`)
   })
   return e
 }
@@ -204,6 +227,66 @@ const downloadTemplate = async () => {
   }
 }
 
+// ---- шаблон книги документов (.xlsx, 11.12.2026) ----
+const MAX_WORKBOOK = 5 * 1024 * 1024
+const workbookInput = ref<HTMLInputElement | null>(null)
+const workbookBusy = ref(false)
+const workbookError = ref('')
+/** Поля «Лист1», подписи которых в загруженной книге не нашлись: они заполняться не будут. */
+const workbookUnmatched = ref<string[]>([])
+const workbookLine = computed(() => workbook.value
+  ? t(`${S}.contractFile`, { name: workbook.value.fileName, size: sizeText(workbook.value.sizeBytes), date: dateText(workbook.value.uploadedAtUtc) })
+  : '')
+const pickWorkbook = () => { if (canEdit.value && !workbookBusy.value) workbookInput.value?.click() }
+const onWorkbook = async (e: Event) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  workbookError.value = ''
+  workbookUnmatched.value = []
+  if (!/\.xlsx$/i.test(file.name) || file.size > MAX_WORKBOOK) {
+    workbookError.value = t(`${S}.workbookOnlyXlsx`)
+    return
+  }
+  workbookBusy.value = true
+  try {
+    const info = await uploadWorkbookTemplate(file)
+    workbook.value = { fileName: info.fileName, sizeBytes: info.sizeBytes, uploadedAtUtc: info.uploadedAtUtc }
+    workbookUnmatched.value = info.unknownKeys ?? []
+    message.success(t(`${S}.contractUploaded`))
+  } catch (err) {
+    const fe = fieldErrorsOf(err)
+    workbookError.value = fe.file ?? t(`${S}.contractUploadError`)
+  } finally {
+    workbookBusy.value = false
+  }
+}
+const removeWorkbook = async () => {
+  if (!canEdit.value || workbookBusy.value) return
+  const ok = await confirm({ title: t(`${S}.contractDelete`), content: t(`${S}.workbookDeleteConfirm`), okText: t(`${S}.contractDelete`), danger: true })
+  if (!ok) return
+  workbookBusy.value = true
+  try {
+    await deleteWorkbookTemplate()
+    workbook.value = null
+    workbookUnmatched.value = []
+    message.success(t(`${S}.contractDeleted`))
+  } catch {
+    // общий тост — перехватчик
+  } finally {
+    workbookBusy.value = false
+  }
+}
+const downloadWorkbook = async () => {
+  try {
+    const { blob, fileName } = await downloadWorkbookTemplate()
+    saveBlob(blob, workbook.value?.fileName || fileName)
+  } catch {
+    // общий тост — перехватчик
+  }
+}
+
 const groupTitle = 'm-0 text-[15px] leading-6 font-semibold text-ink'
 const deleteBtn = 'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field border-0 bg-transparent p-0 text-ink-3 outline-hidden hover:bg-tone-danger-bg hover:text-tone-danger-fg focus-visible:shadow-focus max-sm:size-11'
 </script>
@@ -278,11 +361,85 @@ const deleteBtn = 'inline-flex size-9 shrink-0 cursor-pointer items-center justi
         <p v-if="canEdit && draft.doc44Template.length >= MAX_ROWS" class="m-0 text-xs text-muted" data-doc44-limit>{{ t(`${S}.rowsLimit`, { n: MAX_ROWS }) }}</p>
       </section>
 
+      <section class="flex min-w-0 flex-col gap-3 border-t border-line pt-5" aria-labelledby="ats-reps" data-representatives>
+        <h2 id="ats-reps" :class="groupTitle">{{ t(`${S}.groupRepresentatives`) }}</h2>
+        <p class="m-0 text-xs text-muted">{{ t(`${S}.representativesHint`) }}</p>
+        <p v-if="errors.representatives" class="m-0 text-sm text-tone-danger-fg" role="alert">{{ errors.representatives }}</p>
+        <p v-if="!reps(draft).length" class="m-0 text-sm text-ink-3" data-rep-empty>{{ t(`${S}.representativesEmpty`) }}</p>
+        <ul v-else role="list" class="m-0 flex list-none flex-col gap-2.5 p-0">
+          <li
+            v-for="(r, i) in reps(draft)"
+            :key="i"
+            class="grid min-w-0 grid-cols-1 items-start gap-2 rounded-row border border-line p-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto]"
+            data-rep-row
+          >
+            <ZField :label="t(`${S}.repFullName`)" :error="errors[`representatives.${i}.fullName`]">
+              <ZInput v-model:value="r.fullName" :maxlength="300" :disabled="!canEdit" class="max-sm:h-11" data-f="fullName" />
+            </ZField>
+            <ZField :label="t(`${S}.repIin`)" :error="errors[`representatives.${i}.iin`]">
+              <ZInput :value="r.iin" mono inputmode="numeric" :maxlength="12" :disabled="!canEdit" class="max-sm:h-11" data-f="iin" @update:value="setRepIin(r, $event)" />
+            </ZField>
+            <button
+              v-if="canEdit"
+              type="button"
+              :class="[deleteBtn, 'sm:mt-6 max-sm:justify-self-end']"
+              :aria-label="t(`${S}.repRemove`, { n: i + 1 })"
+              data-rep-delete
+              @click="removeRep(i)"
+            ><PhX :size="16" aria-hidden="true" /></button>
+            <ZField :label="t(`${S}.repIdDoc`)" :error="errors[`representatives.${i}.idDoc`]" class="sm:col-span-3">
+              <ZInput v-model:value="r.idDoc" :maxlength="200" :disabled="!canEdit" class="max-sm:h-11" data-f="idDoc" />
+            </ZField>
+            <ZField :label="t(`${S}.repAddress`)" :error="errors[`representatives.${i}.address`]" class="sm:col-span-3">
+              <ZInput v-model:value="r.address" :maxlength="500" :disabled="!canEdit" class="max-sm:h-11" data-f="address" />
+            </ZField>
+          </li>
+        </ul>
+        <ZButton v-if="canEdit" size="sm" variant="ghost" class="self-start max-sm:h-11" :disabled="reps(draft).length >= MAX_REPS" data-rep-add @click="addRep">
+          <PhPlus :size="14" aria-hidden="true" />{{ t(`${S}.repAdd`) }}
+        </ZButton>
+      </section>
+
       <div v-if="canEdit" class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
         <ZButton variant="ghost" :disabled="!dirty || saving" class="max-sm:h-11 max-sm:flex-1" data-settings-reset @click="reset">{{ t(`${S}.reset`) }}</ZButton>
         <ZButton html-type="submit" variant="primary" :loading="saving" :disabled="!dirty" class="max-sm:h-11 max-sm:flex-1" data-settings-save>{{ t(`${S}.save`) }}</ZButton>
       </div>
     </form>
+
+    <section
+      v-if="state === 'ready' && draft"
+      class="flex max-w-[48rem] min-w-0 flex-col gap-3 rounded-panel border border-line bg-surface p-5 max-sm:p-4"
+      aria-labelledby="ats-workbook"
+      data-workbook-template
+    >
+      <h2 id="ats-workbook" :class="groupTitle">{{ t(`${S}.groupWorkbook`) }}</h2>
+      <p class="m-0 text-xs text-muted">{{ t(`${S}.workbookHint`) }}</p>
+      <p v-if="workbook" class="m-0 text-sm text-ink-2 [overflow-wrap:anywhere]" data-workbook-file>{{ workbookLine }}</p>
+      <p v-else class="m-0 text-sm text-ink-3" data-workbook-none>{{ t(`${S}.workbookNone`) }}</p>
+      <p v-if="workbookError" class="m-0 text-sm text-tone-danger-fg" role="alert" data-workbook-error>{{ workbookError }}</p>
+      <p v-if="workbookUnmatched.length" class="m-0 text-sm text-tone-wait-fg" role="status" data-workbook-unmatched>
+        {{ t(`${S}.workbookUnmatched`, { fields: workbookUnmatched.join(', ') }) }}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <input
+          ref="workbookInput"
+          type="file"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          class="hidden"
+          data-workbook-input
+          @change="onWorkbook"
+        >
+        <ZButton v-if="canEdit" size="sm" :loading="workbookBusy" class="max-sm:h-11 max-sm:flex-1" data-workbook-upload @click="pickWorkbook">
+          {{ t(workbook ? `${S}.contractReplace` : `${S}.contractUpload`) }}
+        </ZButton>
+        <ZButton v-if="workbook" size="sm" variant="ghost" class="max-sm:h-11 max-sm:flex-1" data-workbook-download @click="downloadWorkbook">
+          {{ t(`${S}.contractDownload`) }}
+        </ZButton>
+        <ZButton v-if="canEdit && workbook" size="sm" variant="ghost" :disabled="workbookBusy" class="max-sm:h-11 max-sm:flex-1" data-workbook-delete @click="removeWorkbook">
+          {{ t(`${S}.contractDelete`) }}
+        </ZButton>
+      </div>
+    </section>
 
     <section
       v-if="state === 'ready' && draft"
