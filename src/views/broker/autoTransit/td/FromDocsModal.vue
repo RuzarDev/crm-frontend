@@ -28,6 +28,11 @@ const props = defineProps<{
    * товаров в форме нет — ответ сразу подставляется. Ошибка или вопрос «заменить / добавить» — окно остаётся, решает человек.
    */
   autoRun?: boolean
+  /**
+   * В документах несколько накладных (10.12.2026): разделить машину на партии — первая поставка в эту ПИ, на остальные
+   * создаются партии со своей ПИ. false — не удалось или отменено (окно остаётся).
+   */
+  split?: (result: FromDocumentsResult) => Promise<boolean>
 }>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const { t, te } = useI18n()
@@ -111,7 +116,8 @@ const recognize = async () => {
 const runAuto = async () => {
   if (!canRun.value) { emit('update:open', false); return }
   await recognize()
-  if (result.value && !askMode.value && props.open) await onApply()
+  // Несколько накладных — решение за декларантом (делить на партии или нет): сами не подставляем.
+  if (result.value && !askMode.value && !shipments.value.length && props.open) await onApply()
 }
 const errorText = computed(() => {
   const e = error.value
@@ -136,6 +142,19 @@ const summary = computed(() => {
   if (keys.has('doc44')) out.push(t(`${F}.got.doc44`))
   return out
 })
+const shipments = computed(() => ((result.value?.shipments?.length ?? 0) >= 2 && props.split ? result.value!.shipments! : []))
+const num = (v: number | null, d = 0) => (v == null ? '—' : v.toLocaleString('ru-RU', { maximumFractionDigits: d }))
+const splitting = ref(false)
+const onSplit = async () => {
+  const r = result.value
+  if (!r || !props.split || splitting.value || applying.value) return
+  splitting.value = true
+  try {
+    if (await props.split(r)) emit('update:open', false)
+  } finally {
+    splitting.value = false
+  }
+}
 const applying = ref(false)
 const onApply = async () => {
   const r = result.value
@@ -214,6 +233,16 @@ const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
         <p class="m-0 text-sm text-ink" data-from-docs-summary>
           {{ summary.length ? t(`${F}.got.title`, { list: summary.join(', ') }) : t(`${F}.got.nothing`) }}
         </p>
+        <section v-if="shipments.length" class="flex min-w-0 flex-col gap-2 rounded-row border border-gold-line bg-gold-soft px-3 py-2.5" data-from-docs-shipments>
+          <p class="m-0 text-sm font-semibold text-ink">{{ t(`${F}.shipments.title`, { n: shipments.length }) }}</p>
+          <ul role="list" class="m-0 flex min-w-0 list-none flex-col gap-1 p-0 text-sm text-ink">
+            <li v-for="(s, i) in shipments" :key="i" class="min-w-0 [overflow-wrap:anywhere]" :data-from-docs-shipment="i">
+              <span class="font-semibold">CMR {{ s.cmrNumber || '—' }}</span>
+              <span class="text-ink-2"> · {{ t(`${F}.shipments.line`, { goods: s.goods, places: num(s.places), gross: num(s.grossKg, 3), value: num(s.value, 2), currency: s.currency ?? '' }) }}</span>
+            </li>
+          </ul>
+          <p class="m-0 text-xs text-ink-2">{{ t(`${F}.shipments.hint`) }}</p>
+        </section>
         <fieldset v-if="askMode" class="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" data-from-docs-mode>
           <legend class="mb-1 text-sm font-semibold text-ink">{{ t(`${F}.modeTitle`, { form: goodsInForm, docs: docGoods }) }}</legend>
           <label v-for="m in (['add', 'replace'] as GoodsMode[])" :key="m" class="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-row border px-3 py-1.5 max-sm:min-h-11" :class="mode === m ? 'border-navy bg-sunken' : 'border-line'">
@@ -224,7 +253,11 @@ const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
         <p class="m-0 text-xs text-muted">{{ t(`${F}.mergeHint`) }}</p>
         <div class="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
           <ZButton class="max-sm:h-11 max-sm:flex-1" @click="step = 'pick'">{{ t(`${F}.back`) }}</ZButton>
-          <ZButton variant="primary" class="max-sm:h-11 max-sm:flex-1" :loading="applying" data-from-docs-apply @click="onApply">{{ t(`${F}.apply`) }}</ZButton>
+          <template v-if="shipments.length">
+            <ZButton class="max-sm:h-11 max-sm:flex-1" :loading="applying" :disabled="splitting" data-from-docs-apply @click="onApply">{{ t(`${F}.shipments.keepOne`) }}</ZButton>
+            <ZButton variant="primary" class="max-sm:h-11 max-sm:flex-1" :loading="splitting" :disabled="applying" data-from-docs-split @click="onSplit">{{ t(`${F}.shipments.split`, { n: shipments.length }) }}</ZButton>
+          </template>
+          <ZButton v-else variant="primary" class="max-sm:h-11 max-sm:flex-1" :loading="applying" data-from-docs-apply @click="onApply">{{ t(`${F}.apply`) }}</ZButton>
         </div>
       </template>
     </div>

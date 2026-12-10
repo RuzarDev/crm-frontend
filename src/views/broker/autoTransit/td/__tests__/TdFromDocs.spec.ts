@@ -11,7 +11,7 @@ import { fullData, httpError, response } from './tdFixture'
 
 // «Заполнить из документов» на странице ПИ / ТД (очередь 3, этап 2).
 const api = vi.hoisted(() => ({
-  getDeclaration: vi.fn(), saveDeclaration: vi.fn(), listCopySources: vi.fn(), getCopySource: vi.fn(), getTruck: vi.fn(), fromDocuments: vi.fn(),
+  getDeclaration: vi.fn(), saveDeclaration: vi.fn(), listCopySources: vi.fn(), getCopySource: vi.fn(), getTruck: vi.fn(), fromDocuments: vi.fn(), addParty: vi.fn(),
 }))
 vi.mock('@/api/autoTransit', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/autoTransit')>()), ...api }))
 const tnved = vi.hoisted(() => ({ node: vi.fn(), rates: vi.fn() }))
@@ -96,6 +96,40 @@ const runRecognize = async () => {
 }
 
 describe('TdPage: «Заполнить из документов»', () => {
+  it('несколько накладных (10.12): «Разделить» — первая в эту ПИ, на вторую создаётся партия с сохранённой ПИ', async () => {
+    sessionStorage.clear()
+    const part = (name: string): FromDocumentsResult => RESULT({ data: { ...RESULT().data, goods: [good({ description: name })] }, conflicts: [], warnings: [] })
+    api.fromDocuments.mockResolvedValue(RESULT({
+      conflicts: [], warnings: [],
+      shipments: [
+        { cmrNumber: 'S-100A', invoiceNumber: 'INV-A', recipient: null, goods: 1, places: 1, grossKg: 17367.2, value: 301083.5, currency: 'CNY', result: part('Груз накладной A') },
+        { cmrNumber: 'S-100B', invoiceNumber: 'INV-B', recipient: null, goods: 1, places: 1, grossKg: 3094.4, value: 50546.49, currency: 'CNY', result: part('Груз накладной B') },
+      ],
+    }))
+    await open(response({ isDraft: true, data: fullData({ goods: [] }) }))
+    await settle()
+    // Авто-распознавание само не подставляет: выбор за декларантом.
+    expect(w.findAll('[data-goods-card]')).toHaveLength(0)
+    expect($$('[data-from-docs-shipment]')).toHaveLength(2)
+    expect(text($('[data-from-docs-shipments]')!.textContent ?? '')).toContain('CMR S-100B')
+    const one = card().parties[0]!
+    api.addParty.mockResolvedValue(card({ parties: [{ ...one, id: 'p1', number: 1 }, { ...one, id: 'p2', number: 2 }] }))
+    api.getDeclaration.mockResolvedValue(response({ isDraft: true, version: 0, data: fullData({ goods: [] }) }))
+    api.saveDeclaration.mockResolvedValue(response())
+    $('[data-from-docs-split]')!.click()
+    await settle()
+    await settle()
+    expect(api.addParty).toHaveBeenCalledTimes(1)
+    expect(api.saveDeclaration).toHaveBeenCalledTimes(1)
+    const [truck, partyId, body] = api.saveDeclaration.mock.calls[0]!
+    expect([truck, partyId, body.version]).toEqual(['t1', 'p2', 0])
+    expect(body.data.goods.map((g: { description: string }) => g.description)).toEqual(['Груз накладной B'])
+    // В текущей форме — только первая накладная, не сохранена.
+    expect(w.findAll('[data-goods-card]')).toHaveLength(1)
+    expect(text(document.body.textContent ?? '')).toContain('Груз накладной A')
+    expect(toast.success).toHaveBeenCalled()
+  })
+
   it('авто (09.12): несохранённая ПИ без товаров и с файлами — распознаётся и подставляется сама, один раз за сеанс', async () => {
     sessionStorage.clear()
     api.fromDocuments.mockResolvedValue(RESULT({ conflicts: [], warnings: [] }))
