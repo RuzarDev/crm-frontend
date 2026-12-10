@@ -212,6 +212,15 @@ describe('useTd: сверка с сервером 7c905cb', () => {
     expect(td.draft.transit.grossWeightKg).toBe(11)
     expect(td.draft.transit.cargoPlacesCount).toBe(2)
     expect(td.draft.transit.totalValue).toBe(20)
+    // 10.12.2026 (реальный пакет): товары формы только из документов, а строки прочитаны не все — места, брутто и стоимость
+    // берутся из «Итого» документа, а не из суммы строк; число товаров — по списку. Чего в документе нет — по строкам.
+    td.applyFromDocuments({ goods: [g(5), g(6)], transit: { goodsQuantity: 9, totalValue: 301083.5, grossWeightKg: 17367.2 } as never }, 'replace')
+    await nextTick()
+    await nextTick()
+    expect(td.draft.transit.goodsQuantity).toBe(2)
+    expect(td.draft.transit.totalValue).toBe(301083.5)
+    expect(td.draft.transit.grossWeightKg).toBe(17367.2)
+    expect(td.draft.transit.cargoPlacesCount).toBe(2)
   })
 
   it('черновик с version 0 (DeclarationRevision) сохраняется с version: 0, а не теряет его', async () => {
