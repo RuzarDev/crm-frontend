@@ -21,6 +21,13 @@ const sum = (xs: (number | null | undefined)[]): number | null => {
   return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) * 1e6) / 1e6 : null
 }
 
+/** Вид упаковки позиции: один и тот же код у всех строк группы, иначе null. */
+function sameType(items: ReestrGoodsItemInput[]): string | null {
+  const set = new Set(items.map((x) => norm(x.packageTypeCode)))
+  const only = set.size === 1 ? [...set][0]! : ''
+  return only || null
+}
+
 /** Описание позиции: разные описания строк через «; », не длиннее предела формы (хвост — «…»). */
 function joinDescriptions(items: ReestrGoodsItemInput[]): string | null {
   const seen = new Set<string>()
@@ -47,7 +54,7 @@ export function groupPreview(goods: readonly ReestrGoodsItemInput[]): { lines: n
   return { lines, positions }
 }
 
-/** Сгруппировать: позиция стоит на месте первой строки группы; количество, вес, места и стоимость складываются. */
+/** Сгруппировать: позиция стоит на месте первой строки группы; количество, вес, места, упаковки и стоимость складываются. */
 export function groupGoodsByCode(goods: readonly ReestrGoodsItemInput[]): ReestrGoodsItemInput[] {
   const groups = new Map<string, ReestrGoodsItemInput[]>()
   for (const g of goods) {
@@ -71,6 +78,9 @@ export function groupGoodsByCode(goods: readonly ReestrGoodsItemInput[]): Reestr
       netWeightKg: sum(items.map((x) => x.netWeightKg)),
       packagesCount: sum(items.map((x) => x.packagesCount)),
       customsValue: sum(items.map((x) => x.customsValue)),
+      // Упаковки складываются; вид упаковки — общий, если он один у всех строк (пустые строки — тоже «разный»), иначе пусто.
+      packageQuantity: sum(items.map((x) => x.packageQuantity)),
+      packageTypeCode: sameType(items),
     })
   }
   return out

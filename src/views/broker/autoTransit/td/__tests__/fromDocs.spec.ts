@@ -88,6 +88,15 @@ describe('fromDocs: слияние', () => {
     expect(replaced.draft.transit.grossWeightKg).toBe(500.5)
   })
 
+  it('товары из документов приносят количество и вид упаковки (11.12.2026)', () => {
+    const fromDocs: Partial<DeclarationData> = { goods: [good({ description: 'Мышь', packagesCount: 4, packageQuantity: 150, packageTypeCode: 'CT' })] }
+    const draft = dataToDraft({ goods: [good({ description: 'Своё', packageQuantity: 7, packageTypeCode: 'PX' })], transit: {} as never })
+    const added = mergeFromDocuments(draft, dataToAuto(null), fromDocs, 'add').draft.goods
+    expect(added.map((g) => [g.packagesCount, g.packageQuantity, g.packageTypeCode])).toEqual([[null, 7, 'PX'], [4, 150, 'CT']])
+    const replaced = mergeFromDocuments(draft, dataToAuto(null), fromDocs, 'replace').draft.goods
+    expect(replaced.map((g) => [g.packagesCount, g.packageQuantity, g.packageTypeCode])).toEqual([[4, 150, 'CT']])
+  })
+
   it('стороны: то же название (без кавычек, регистра и формы) или тот же БИН — пустые поля дописываются', () => {
     const draft = dataToDraft({
       organizations: [org('Получатель', { name: 'тоо "ДОК"' }), org('Отправитель', { name: 'Другое имя', bin: '123456789012' })],

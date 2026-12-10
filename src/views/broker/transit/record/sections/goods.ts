@@ -24,7 +24,7 @@ export const newGoodsItem = (): ReestrGoodsItemInput => ({
 /** Поля товара, которые заполняет пользователь (валюта по умолчанию и служебные id/sortOrder с сервера — не в счёт). */
 const CONTENT_KEYS: (keyof ReestrGoodsItemInput)[] = [
   'description', 'tnvedCode', 'tnvedDescription', 'countryOfOrigin', 'quantity', 'unit', 'unitCode',
-  'grossWeightKg', 'netWeightKg', 'packagesCount', 'quantityTypeCode', 'customsValue',
+  'grossWeightKg', 'netWeightKg', 'packagesCount', 'quantityTypeCode', 'customsValue', 'packageQuantity', 'packageTypeCode',
 ]
 
 /** Есть ли в товаре данные пользователя (тогда удаление спрашивает подтверждение). */

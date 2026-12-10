@@ -8,7 +8,8 @@ export const fullData = (o: Partial<DeclarationData> = {}): DeclarationData => {
     sealNumber: 'SL-123',
     packagingType: null,
     transit: { ...e.transit!, entryMethodCode: 'AU', transportModeCode: '31', loadingRailStation: null, unloadingRailStation: null },
-    goods: e.goods!,
+    // Сервер с 11.12.2026 отдаёт у товара ПИ количество и вид упаковки всегда (пустые — null).
+    goods: e.goods!.map((g) => ({ packageQuantity: null, packageTypeCode: null, ...g })),
     doc44: e.doc44!,
     organizations: e.organizations!,
     carriers: e.carriers!,
@@ -25,6 +26,7 @@ export const fullData = (o: Partial<DeclarationData> = {}): DeclarationData => {
 
 /** n товаров с дробными брутто и стоимостью (точность decimal 18,4). */
 export const manyGoods = (n: number) => Array.from({ length: n }, (_, i) => good({
+  packageQuantity: null, packageTypeCode: null,
   tnvedCode: String(8471300000 + i), description: `Товар ${i + 1}`, packagesCount: i + 1, quantity: i + 1,
   grossWeightKg: 10.1234 + i, customsValue: 1234.5678 + i, currency: 'USD',
 }))

@@ -19,6 +19,18 @@ describe('группировка товаров по коду', () => {
     expect(out[0]).toMatchObject({ quantity: 16, grossWeightKg: 20, packagesCount: 1, customsValue: 156, tnvedCode: '8421 23 000 0' })
   })
 
+  it('упаковки складываются; вид упаковки — общий, если одинаков у всех строк, иначе пусто (11.12.2026)', () => {
+    const row = (o: Partial<ReestrGoodsItemInput>) => g({ tnvedCode: '8421230000', ...o })
+    const same = groupGoodsByCode([row({ packageQuantity: 100, packageTypeCode: 'CT' }), row({ packageQuantity: 50, packageTypeCode: 'ct ' })])
+    expect(same[0]).toMatchObject({ packageQuantity: 150, packageTypeCode: 'CT' })
+    const mixed = groupGoodsByCode([row({ packageQuantity: 100, packageTypeCode: 'CT' }), row({ packageQuantity: null, packageTypeCode: 'PX' })])
+    expect(mixed[0]).toMatchObject({ packageQuantity: 100, packageTypeCode: null })
+    const partly = groupGoodsByCode([row({ packageTypeCode: 'CT' }), row({})])
+    expect(partly[0]).toMatchObject({ packageQuantity: null, packageTypeCode: null })
+    const none = groupGoodsByCode([row({}), row({})])
+    expect(none[0]).toMatchObject({ packageQuantity: null, packageTypeCode: null })
+  })
+
   it('разные страна, валюта или единица — не сливаются; строки без кода не трогаются', () => {
     const goods = [
       g({ tnvedCode: '8421230000', countryOfOrigin: 'CN' }), g({ tnvedCode: '8421230000', countryOfOrigin: 'DE' }),

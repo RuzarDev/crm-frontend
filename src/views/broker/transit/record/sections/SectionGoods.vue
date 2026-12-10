@@ -20,7 +20,8 @@ import SectionAddButton from './SectionAddButton.vue'
 // Развёрнутость — по стабильному ключу товара (WeakMap по объекту), не по индексу: при открытии записи
 // развёрнута первая карточка, добавленная кнопкой — тоже; строки из Excel приходят свёрнутыми.
 // workbook — «Из Excel» читает книгу «инвойс + упаковочный» (все листы, валюта; авто-транзит). По умолчанию выключен.
-const props = defineProps<{ draft: RecordDraft; readonly: boolean; workbook?: boolean }>()
+// packFields — у товара поля «Количество упаковок» и «Вид упаковки» (авто-транзит, 11.12.2026). По умолчанию выключен.
+const props = defineProps<{ draft: RecordDraft; readonly: boolean; workbook?: boolean; packFields?: boolean }>()
 const { t, locale } = useI18n()
 const tr = (key: string, p?: Record<string, unknown>) => t(`broker.transitRecord.goods.${key}`, p ?? {})
 const { confirm } = useConfirm()
@@ -166,6 +167,7 @@ const totalCells = computed(() => {
             :item="item"
             :index="index"
             :readonly="readonly"
+            :pack-fields="packFields"
             :expanded="expanded.has(keyOf(item))"
             @toggle="toggle(item)"
             @remove="remove(item)"

@@ -20,7 +20,9 @@ import { boxCtl, ctl, str } from './ui'
 // Карточка товара раздела «Товары» (доска TransitRecord, разбор §2.4). Поля пишут прямо в товар черновика.
 // Заголовок — номер, код ТН ВЭД с пробелами, описание; свёрнутая — сводка «120 шт · 96,0 кг · 1 800 USD».
 // Проверка кода — общий кэш раздела (useTnvedCheck), в товар ничего служебного не кладётся (B.13).
-const props = defineProps<{ item: ReestrGoodsItemInput; index: number; readonly: boolean; expanded: boolean }>()
+// packFields (авто-транзит, 11.12.2026): «Количество упаковок» и «Вид упаковки» товара — в КЕДЕН это отдельные столбцы
+// от грузовых мест («4 места, 150 упаковок»). В ЖД-записи полей нет.
+const props = defineProps<{ item: ReestrGoodsItemInput; index: number; readonly: boolean; expanded: boolean; packFields?: boolean }>()
 const emit = defineEmits<{ toggle: []; remove: [] }>()
 const { t, locale } = useI18n()
 const tr = (key: string, p?: Record<string, unknown>) => t(`broker.transitRecord.goods.${key}`, p ?? {})
@@ -28,6 +30,8 @@ const tr = (key: string, p?: Record<string, unknown>) => t(`broker.transitRecord
 // Справочники — общий загрузчик страницы (один запрос на справочник, сколько бы ни было карточек).
 const refs = useRecordRefs()
 void refs.ensure('countries', 'okei')
+if (props.packFields) void refs.ensureClassifiers(['2013'])
+const packageTypeOptions = computed(() => refs.classifierOptions('2013'))
 const check = useTnvedCheck()
 const { currencies } = useLocalOptions()
 const quantityTypeOptions = OKEI_QUANTITY_TYPE_CODES.map((c) => ({ value: c.code, label: `${c.code} — ${c.name}` }))
@@ -38,7 +42,7 @@ const n = computed(() => props.index + 1)
 function set<K extends keyof ReestrGoodsItemInput>(key: K, value: ReestrGoodsItemInput[K]) {
   props.item[key] = value
 }
-type StrKey = { [K in keyof ReestrGoodsItemInput]: ReestrGoodsItemInput[K] extends string | null ? K : never }[keyof ReestrGoodsItemInput]
+type StrKey = { [K in keyof ReestrGoodsItemInput]-?: NonNullable<ReestrGoodsItemInput[K]> extends string ? K : never }[keyof ReestrGoodsItemInput]
 const setStr = (key: StrKey, v: unknown) => set(key, str(v))
 
 // ── Заголовок ────────────────────────────────────────────────────────────────
@@ -135,6 +139,12 @@ const readRows = computed(() => {
       { label: t('dt.kodTipaKolVa'), value: optionLabel(quantityTypeOptions, g.quantityTypeCode) },
       { label: t('dt.valyuta'), value: g.currency ?? '' },
     ],
+    ...(props.packFields
+      ? [[
+          { label: tr('packageQuantity'), value: g.packageQuantity != null ? formatQty(g.packageQuantity, locale.value) : '' },
+          { label: tr('packageType'), value: optionLabel(packageTypeOptions.value, g.packageTypeCode ?? null) },
+        ]]
+      : []),
   ] as { label: string; value: string; mono?: boolean }[][]
 })
 
@@ -144,7 +154,7 @@ const row2 = 'grid grid-cols-1 gap-3 sm:grid-cols-2 @2xl:grid-cols-[minmax(0,1.3
 const row3 = 'grid grid-cols-1 gap-3 sm:grid-cols-3'
 // Колонки — по ширине карточки (@container), не окна: карточка живёт и на всю страницу записи (4б),
 // и в половине экрана рядом с документом (редактор партии, 4в).
-const readRowClass = [row1, row2, row3]
+const readRowClass = [row1, row2, row3, row3]
 const badge = 'inline-flex size-[22px] shrink-0 items-center justify-center rounded-field bg-surface text-xs font-semibold text-ink tabular-nums shadow-[inset_0_0_0_1px_var(--color-line-strong)]'
 const iconBtn = 'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-field border-0 bg-transparent p-0 text-ink-3 outline-hidden transition-colors hover:bg-tone-danger-bg hover:text-tone-danger-fg focus-visible:shadow-focus max-sm:size-11'
 const sideBtn = 'shrink-0 border border-line-strong bg-surface enabled:hover:bg-sunken max-sm:h-11'
@@ -256,6 +266,15 @@ const sideBtn = 'shrink-0 border border-line-strong bg-surface enabled:hover:bg-
           </ZField>
           <ZField :label="t('dt.valyuta')">
             <ZSelect :value="item.currency" :options="currencies" show-search allow-clear placeholder="USD" :class="boxCtl" data-f="currency" @update:value="setStr('currency', $event)" />
+          </ZField>
+        </div>
+
+        <div v-if="packFields" :class="row3" data-goods-pack>
+          <ZField :label="tr('packageQuantity')" :help="tr('packageQuantityHelp')">
+            <ZNumber :value="item.packageQuantity ?? null" :min="0" :max="99999999" :precision="0" :class="ctl" data-f="packageQuantity" @update:value="set('packageQuantity', $event)" />
+          </ZField>
+          <ZField :label="tr('packageType')" :help="tr('packageTypeHelp')" class="sm:col-span-2">
+            <ZSelect :value="item.packageTypeCode ?? null" :options="packageTypeOptions" show-search allow-clear :placeholder="tr('packageTypePlaceholder')" :class="boxCtl" data-f="packageTypeCode" @update:value="setStr('packageTypeCode', $event)" />
           </ZField>
         </div>
       </template>

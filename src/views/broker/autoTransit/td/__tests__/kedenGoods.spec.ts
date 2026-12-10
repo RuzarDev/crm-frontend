@@ -9,73 +9,87 @@ const full = (o: Partial<Parameters<typeof good>[0]> = {}) => good({
 const src = (goods = [full()], o: Partial<KedenGoodsSource> = {}): KedenGoodsSource => ({ goods, packages: [{ packagingInfoKindCode: null, packageTypeCode: 'PK', packageCount: null, description: null }], containers: [], ...o })
 
 describe('kedenGoodsRows', () => {
-  it('подписи столбцов в заданном порядке (для «Схемы» и окна), нет «Кода доп. ед.»', () => {
+  it('строка заголовков и 11 столбцов — как в файле декларантов (11.12.2026)', () => {
     expect(kedenGoodsRows(src()).header).toEqual([
-      'Код ТН ВЭД', 'Описание товара', 'Страна происхождения', 'Стоимость', 'Валюта', 'Масса брутто, кг', 'Масса нетто, кг',
-      'Количество в доп. ед.', 'Вид информации об упаковке (всегда 0)', 'Количество грузовых мест', 'Наличие упаковки (1/0)', 'Вид упаковки',
-      'Количество упаковок', 'Описание грузового места', 'Номер контейнера',
+      'код', 'наим', 'ВЕС', 'сумма', 'количество груз мест', 'вид упак', 'валюта', 'признак', 'информац об упак', 'вид инфо об упак', 'коли упак',
     ])
-    expect(KEDEN_GOODS_HEADER).toHaveLength(15)
-    expect(KEDEN_GOODS_HEADER.join()).not.toContain('Код доп. ед.')
+    expect(KEDEN_GOODS_HEADER).toHaveLength(11)
+    expect(KEDEN_GOODS_COLUMNS.map((c) => c.key)).toEqual([
+      'code', 'description', 'gross', 'value', 'places', 'packageKind', 'currency', 'sign', 'packed', 'packInfoKind', 'packagesCount',
+    ])
     expect(KEDEN_GOODS_COLUMNS[1]!.kedenType).toBe('*Коммерческое описание товара')
   })
 
-  it('числа без округления, места → наличие упаковки и количество упаковок', () => {
+  it('строка примера декларантов: мест 4 (CMR), упаковок 150 (упаковочный лист), вид упаковки товара', () => {
+    const g = full({ tnvedCode: '847160', description: 'M15 Wireless', grossWeightKg: 71, customsValue: 1590, packagesCount: 4, packageQuantity: 150, packageTypeCode: 'pk' })
+    expect(kedenGoodsRows(src([g])).rows[0]).toEqual(['847160', 'M15 Wireless', '71', '1590', '4', 'PK', 'USD', '1', '1', '0', '150'])
+  })
+
+  it('числа без округления; нетто, количество и страна не выгружаются; упаковок не задано — столько же, сколько мест', () => {
     const [row] = kedenGoodsRows(src()).rows
-    expect(row).toEqual(['0101210000', 'Лошади', 'DE', '1234.5', 'USD', '0.125', '0.1', '2', '0', '3', '1', 'PK', '3', '', ''])
+    expect(row).toEqual(['0101210000', 'Лошади', '0.125', '1234.5', '3', 'PK', 'USD', '1', '1', '0', '3'])
   })
 
-  it('нет мест — упаковки 0, пустые ячейки; код — только цифры', () => {
-    const [row] = kedenGoodsRows(src([full({ packagesCount: null, tnvedCode: '0101 21.0000', netWeightKg: null })])).rows
+  it('нет мест и упаковок — без упаковки, пустые ячейки; код — только цифры', () => {
+    const [row] = kedenGoodsRows(src([full({ packagesCount: null, tnvedCode: '0101 21.0000' })])).rows
     expect(row![0]).toBe('0101210000')
-    expect(row!.slice(6)).toEqual(['', '2', '0', '', '0', '', '', '', ''])
+    expect(row!.slice(4)).toEqual(['', '', 'USD', '1', '0', '0', ''])
   })
 
-  it('вид упаковки, описание места и контейнер — когда они одни на партию; разные — пусто', () => {
-    const one = kedenGoodsRows(src([full()], {
-      packages: [{ packagingInfoKindCode: null, packageTypeCode: 'PK', packageCount: 3, description: 'Коробки' }],
-      containers: [{ containerNumber: 'DRYU9953726', note: null }],
-    })).rows[0]!
-    expect(one.slice(11)).toEqual(['PK', '3', 'Коробки', 'DRYU9953726'])
-    const many = kedenGoodsRows(src([full()], {
-      packages: [
-        { packagingInfoKindCode: null, packageTypeCode: 'PK', packageCount: 1, description: null },
-        { packagingInfoKindCode: null, packageTypeCode: 'NE', packageCount: 2, description: null },
-      ],
-      containers: [{ containerNumber: 'A', note: null }, { containerNumber: 'B', note: null }],
-    })).rows[0]!
-    expect(many.slice(11)).toEqual(['', '3', '', ''])
+  it('вид упаковки: свой у товара → единственный в «Упаковке» → по умолчанию PK, у техники своим ходом UN с «0»', () => {
+    const two = [
+      { packagingInfoKindCode: null, packageTypeCode: 'CT', packageCount: 1, description: null },
+      { packagingInfoKindCode: null, packageTypeCode: 'BG', packageCount: 2, description: null },
+    ]
+    const kind = (g: ReturnType<typeof full>, packages: KedenGoodsSource['packages']) => kedenGoodsRows(src([g], { packages })).rows[0]!.slice(5, 11)
+    expect(kind(full({ packageTypeCode: 'PX', packageQuantity: 20 }), [two[0]!])).toEqual(['PX', 'USD', '1', '1', '0', '20'])
+    expect(kind(full(), [two[0]!])).toEqual(['CT', 'USD', '1', '1', '0', '3'])
+    expect(kind(full(), two)).toEqual(['PK', 'USD', '1', '1', '0', '3'])
+    expect(kind(full(), [])).toEqual(['PK', 'USD', '1', '1', '0', '3'])
+    expect(kind(full({ tnvedCode: '8703239083', packagesCount: 1 }), [])).toEqual(['UN', 'USD', '1', '0', '0', '1'])
+    expect(kind(full({ packageTypeCode: 'NE' }), [])).toEqual(['NE', 'USD', '1', '0', '0', '3'])
+  })
+
+  it('вид транспорта 90: информация об упаковке 0, вид и количество упаковок пустые, места остаются', () => {
+    const g = full({ packagesCount: 2, packageQuantity: 150, packageTypeCode: 'CT' })
+    const row = kedenGoodsRows(src([g], { transit: { docCurrencyCode: 'USD', transportModeCode: '90' } })).rows[0]!
+    expect(row.slice(4)).toEqual(['2', '', 'USD', '1', '0', '0', ''])
   })
 })
 
 describe('kedenGoodsTsv', () => {
-  it('табуляции и переводы строк внутри значений заменяются пробелом', () => {
+  it('тот же формат, что у файла: строка заголовков и товары; табуляции и переводы строк внутри значений — пробел', () => {
     const tsv = kedenGoodsTsv(kedenGoodsRows(src([full({ description: 'А\tБ\nВ' })])))
     const lines = tsv.split('\n')
-    expect(lines).toHaveLength(1)
-    expect(tsv).not.toContain('Код ТН ВЭД')
-    const cells = lines[0]!.split('\t')
-    expect(cells).toHaveLength(15)
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toBe(KEDEN_GOODS_HEADER.join('\t'))
+    const cells = lines[1]!.split('\t')
+    expect(cells).toHaveLength(11)
     expect(cells[1]).toBe('А Б В')
   })
 })
 
 describe('kedenGoodsXlsx', () => {
-  it('все ячейки текстом: код с нулём остаётся строкой, числа без округления', async () => {
+  it('первая строка — заголовки; все ячейки текстом: код с нулём остаётся строкой, числа без округления', async () => {
     const blob = await kedenGoodsXlsx(kedenGoodsRows(src()))
     const XLSX = await import('xlsx')
     const wb = XLSX.read(new Uint8Array(await new Promise<ArrayBuffer>((res) => { const r = new FileReader(); r.onload = () => res(r.result as ArrayBuffer); r.readAsArrayBuffer(blob) })), { type: 'array' })
     const ws = wb.Sheets[wb.SheetNames[0]!]!
     expect(wb.SheetNames).toEqual(['Товары', 'Схема'])
-    expect(ws.A1).toMatchObject({ t: 's', v: '0101210000' })
-    expect(ws.D1).toMatchObject({ t: 's', v: '1234.5' })
-    expect(ws.F1).toMatchObject({ t: 's', v: '0.125' })
-    expect(ws.I1).toMatchObject({ t: 's', v: '0' })
-    expect(ws.A2).toBeUndefined()
+    expect(ws.A1).toMatchObject({ t: 's', v: 'код' })
+    expect(ws.K1).toMatchObject({ t: 's', v: 'коли упак' })
+    expect(ws.L1).toBeUndefined()
+    expect(ws.A2).toMatchObject({ t: 's', v: '0101210000' })
+    expect(ws.C2).toMatchObject({ t: 's', v: '0.125' })
+    expect(ws.D2).toMatchObject({ t: 's', v: '1234.5' })
+    expect(ws.J2).toMatchObject({ t: 's', v: '0' })
+    expect(ws.A3).toBeUndefined()
     const sch = wb.Sheets['Схема']!
     expect(sch.A1).toMatchObject({ v: '№ столбца' })
-    expect(sch.C3).toMatchObject({ v: '*Коммерческое описание товара' })
-    expect(sch.C16).toMatchObject({ v: 'Контейнеры → Номер' })
+    expect(sch.B3).toMatchObject({ v: 'наим' })
+    expect(sch.D3).toMatchObject({ v: '*Коммерческое описание товара' })
+    expect(sch.D12).toMatchObject({ v: '*Количество упаковок' })
+    expect(sch.A13).toBeUndefined()
   })
 })
 
@@ -85,15 +99,6 @@ describe('kedenGoodsCheck', () => {
     const { errors, warnings } = kedenGoodsCheck(src(goods))
     expect(errors).toEqual([])
     expect(warnings).toEqual([])
-  })
-
-  it('страна происхождения: цифровой ОКСМ → ISO-2 по справочнику; не переводится — пусто и предупреждение', () => {
-    const alpha2ByCode = new Map([['156', 'CN'], ['398', 'KZ']])
-    const goods = [full({ countryOfOrigin: '156' }), full({ countryOfOrigin: 'cn' }), full({ countryOfOrigin: '999' }), full({ countryOfOrigin: 'Китай' })]
-    const rows = kedenGoodsRows(src(goods), { alpha2ByCode }).rows.map((r) => r[2])
-    expect(rows).toEqual(['CN', 'CN', '', ''])
-    const w = kedenGoodsCheck(src(goods), null, { alpha2ByCode }).warnings.find((x) => x.key === 'countryNotIso')
-    expect(w).toMatchObject({ numbers: [3, 4], detail: '999, Китай' })
   })
 
   it('нет товаров — ошибка', () => {
@@ -120,17 +125,14 @@ describe('kedenGoodsCheck', () => {
     expect(r.warnings.map((w) => w.key)).toEqual(['codeNot10', 'totals'])
     expect(r.warnings[1]).toMatchObject({ totalsKey: 'places' })
   })
-  it('нет количества в доп. ед. — ошибка (КЕДЕН не загрузит товары), номера товаров в пункте', () => {
-    const r = kedenGoodsCheck(src([full(), full({ quantity: null }), full({ quantity: 0 })]))
-    expect(r.warnings).toEqual([])
-    expect(r.errors).toHaveLength(1)
-    expect(r.errors[0]).toMatchObject({ key: 'noQuantity', numbers: [2, 3] })
-    expect(r.errors[0]!.text).toContain('КЕДЕН не загрузит товары без количества')
+  it('нет количества в доп. ед. и нетто — не ошибка и не предупреждение: в файл декларантов они не идут (11.12.2026)', () => {
+    const r = kedenGoodsCheck(src([full(), full({ quantity: null, netWeightKg: null }), full({ quantity: 0 })]))
+    expect(r).toEqual({ errors: [], warnings: [] })
   })
   it('валюта товара пуста — берётся валюта ТД; ошибка только если нет ни у товара, ни у ТД', () => {
     const noCur = full({ currency: null })
-    expect(kedenGoodsRows(src([noCur], { transit: { docCurrencyCode: 'CNY' } })).rows[0]![4]).toBe('CNY')
-    expect(kedenGoodsRows(src([full({ currency: 'USD' })], { transit: { docCurrencyCode: 'CNY' } })).rows[0]![4]).toBe('USD')
+    expect(kedenGoodsRows(src([noCur], { transit: { docCurrencyCode: 'CNY' } })).rows[0]![6]).toBe('CNY')
+    expect(kedenGoodsRows(src([full({ currency: 'USD' })], { transit: { docCurrencyCode: 'CNY' } })).rows[0]![6]).toBe('USD')
     expect(kedenGoodsCheck(src([noCur], { transit: { docCurrencyCode: 'CNY' } })).errors).toEqual([])
     expect(kedenGoodsCheck(src([noCur], { transit: { docCurrencyCode: ' ' } })).errors.map((e) => e.key)).toEqual(['noCurrency'])
     expect(kedenGoodsCheck(src([noCur])).errors.map((e) => e.key)).toEqual(['noCurrency'])
@@ -147,30 +149,27 @@ describe('kedenGoodsFileName', () => {
   })
 })
 
-describe('kedenGoodsCheck: вид упаковки (проверка импорта ПИ 26.11)', () => {
-  it('нет «Упаковки» у товаров с местами — ошибка noPackageKind', () => {
-    const r = kedenGoodsCheck(src([full()], { packages: [] }))
-    expect(r.errors.map((e) => e.key)).toContain('noPackageKind')
-  })
-  it('один вид в «Упаковке» — ошибки нет', () => {
-    expect(kedenGoodsCheck(src()).errors.map((e) => e.key)).not.toContain('noPackageKind')
+describe('kedenGoodsCheck: вид упаковки', () => {
+  it('«Упаковка» пуста — не ошибка: вид по умолчанию, как в плане черновика КЕДЕН (было noPackageKind до 11.12.2026)', () => {
+    expect(kedenGoodsCheck(src([full()], { packages: [] })).errors).toEqual([])
+    expect(kedenGoodsRows(src([full()], { packages: [] })).rows[0]![5]).toBe('PK')
   })
 })
 
-
 describe('места: товары в общем месте (решение владельца 30.11)', () => {
-  it('0 мест рядом с товаром с местами — «в упаковке» с видом, без количества упаковок; предупреждение sharedPlace', () => {
-    const d = src([full({ packagesCount: 1 }), full({ packagesCount: 0 })])
-    const rows = kedenGoodsRows(d).rows
-    expect(rows[0]!.slice(9, 13)).toEqual(['1', '1', 'PK', '1'])
-    expect(rows[1]!.slice(9, 13)).toEqual(['0', '1', 'PK', ''])
+  it('0 мест рядом с товаром с местами — «с упаковкой» с видом, без количества упаковок; предупреждение sharedPlace', () => {
+    const d = src([full({ packagesCount: 1 }), full({ packagesCount: 0 }), full({ packagesCount: 0, packageQuantity: 30 })])
+    const rows = kedenGoodsRows(d).rows.map((r) => [r[4], r[5], r[8], r[10]])
+    expect(rows[0]).toEqual(['1', 'PK', '1', '1'])
+    expect(rows[1]).toEqual(['0', 'PK', '1', ''])
+    expect(rows[2]).toEqual(['0', 'PK', '1', '30'])   // свои упаковки у товара в общем месте
     const r = kedenGoodsCheck(d)
-    expect(r.warnings.find((x) => x.key === 'sharedPlace')?.numbers).toEqual([2])
-    expect(r.errors.find((x) => x.key === 'noPackageKind')).toBeUndefined()
+    expect(r.warnings.find((x) => x.key === 'sharedPlace')?.numbers).toEqual([2, 3])
+    expect(r.errors).toEqual([])
   })
-  it('без вида упаковки — ошибка и у товара с 0 мест в общем месте', () => {
-    const r = kedenGoodsCheck(src([full({ packagesCount: 1 }), full({ packagesCount: 0 })], { packages: [] }))
-    expect(r.errors.find((x) => x.key === 'noPackageKind')?.numbers).toEqual([1, 2])
+  it('вид транспорта 90 — про общее место не предупреждаем', () => {
+    const d = src([full({ packagesCount: 1 }), full({ packagesCount: 0 })], { transit: { transportModeCode: '90' } })
+    expect(kedenGoodsCheck(d).warnings).toEqual([])
   })
 })
 

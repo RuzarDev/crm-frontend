@@ -71,6 +71,9 @@ export function dataExtras(data: Partial<DeclarationData> | null | undefined): R
  */
 export function draftToData(draft: RecordDraft, extras: Record<string, unknown> = {}, auto?: AutoPart): DeclarationData {
   const { fields: _fields, ...rest } = clone(draft)
+  // «Нет поля ≠ null» (11.12.2026): количество и вид упаковки товара уходят всегда — пустые как null. Без ключей сервер
+  // считает страницу старой и оставляет товару сохранённые значения.
+  rest.goods = rest.goods.map((g) => ({ ...g, packageQuantity: g.packageQuantity ?? null, packageTypeCode: g.packageTypeCode ?? null }))
   return { ...clone(extras), ...rest, ...(auto ? autoToData(auto) : {}) }
 }
 

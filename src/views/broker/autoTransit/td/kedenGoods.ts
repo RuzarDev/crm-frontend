@@ -1,52 +1,46 @@
-// «Товары для КЕДЕН» (этап 4, спека 2026-11-26; раунд 2 — по живой проверке 26.11): таблица товаров ПИ / ТД партии для окна
-// «Импорт из файла» списка товаров ПИ в КЕДЕН — без строки заголовков, столбцы в порядке KEDEN_GOODS_COLUMNS. Чистые функции: строки, проверка, TSV (буфер обмена), .xlsx (все ячейки
-// текстом — код ТН ВЭД не теряет ведущие нули и не становится числом). Числа — как сохранены, без округления.
+// «Товары для КЕДЕН»: таблица товаров ПИ / ТД партии для окна «Импорт из файла» списка товаров ПИ в КЕДЕН.
+// С 11.12.2026 — в формате файла декларантов («КЕДЕН товарный шаблон.xlsx»): строка заголовков и ровно 11 столбцов в их
+// порядке и с их названиями. Нетто, количество в доп. единице, страна и контейнер не выгружаются (в их файле этих столбцов
+// нет; ответ 11.12: «только сумма, вес брутто, количество мест, упаковка, валюта»). Чистые функции: строки, проверка, TSV
+// (буфер обмена), .xlsx (все ячейки текстом — код ТН ВЭД не теряет ведущие нули). Числа — как сохранены, без округления.
 import type { TotalsCheck } from '@/api/autoTransit'
 import type { ReestrGoodsItemInput } from '@/types/api'
 import type { RecordDraft } from '@/views/broker/transit/record/recordModel'
 import { loadXlsx } from '@/utils/xlsx'
 import { partyTotalsEmpty, totalsMismatch } from './tdModel'
 
-/** Что нужно от формы: товары, места и контейнеры партии. Подходит и RecordDraft, и сохранённая ТД (dataToDraft). */
-export type KedenGoodsSource = Pick<RecordDraft, 'goods' | 'packages' | 'containers'> & {
-  /** Валюта ТД: подставляется товару без своей валюты. У сохранённой ТД и RecordDraft есть, в тестах может не быть. */
-  transit?: { docCurrencyCode?: string | null } | null
+/** Что нужно от формы: товары и «Упаковка» партии. Подходит и RecordDraft, и сохранённая ТД (dataToDraft). */
+export type KedenGoodsSource = Pick<RecordDraft, 'goods' | 'packages'> & {
+  /**
+   * Валюта ТД подставляется товару без своей валюты; вид транспорта 90 (своим ходом) — «без упаковки».
+   * У сохранённой ТД и RecordDraft есть, в тестах может не быть.
+   */
+  transit?: { docCurrencyCode?: string | null; transportModeCode?: string | null } | null
 }
 export interface KedenTable { header: string[]; rows: string[][] }
 
 /**
- * Справочники для выгрузки (аудит 30.11), окно грузит их само; без них — как раньше, без приведения.
- * alpha2ByCode — цифровой ОКСМ («156») → ISO-2 («CN»), справочник стран.
- */
-export interface KedenRefs {
-  alpha2ByCode?: ReadonlyMap<string, string>
-}
-
-/**
- * Столбцы по порядку (живая проверка в КЕДЕН 26.11): КЕДЕН заголовков не распознаёт — у каждого столбца брокер выбирает
- * «тип» вручную (есть галочка «Сохранить схему граф для импорта»); первая строка считается товаром, поэтому в данных
- * заголовков нет. key — ключ подписи в окне (kedenGoods.column.*), name — наше название по-русски (лист «Схема»),
- * kedenType — тип столбца в КЕДЕН (буквально как в КЕДЕН, не переводится: брокер выбирает его там).
+ * Столбцы по порядку файла декларантов. header — заголовок столбца буквально как в их файле (первая строка таблицы);
+ * key — ключ подписи в окне (kedenGoods.column.*), name — наше название по-русски (лист «Схема»), kedenType — тип столбца
+ * в КЕДЕН (буквально как в КЕДЕН, не переводится: декларант выбирает его там, «*» — обязательный).
+ * «признак» — в файле декларантов всегда 1; какой это столбец КЕДЕН, по файлу не видно: по списку столбцов импорта
+ * подходит только «Признак товара, свободного от применения запретов и ограничений» (допущение, проверить с декларантами).
  */
 export const KEDEN_GOODS_COLUMNS = [
-  { key: 'code', name: 'Код ТН ВЭД', kedenType: '*Код ТН ВЭД' },
-  { key: 'description', name: 'Описание товара', kedenType: '*Коммерческое описание товара' },
-  { key: 'country', name: 'Страна происхождения', kedenType: 'Страна происхождения' },
-  { key: 'value', name: 'Стоимость', kedenType: '*Стоимость товара' },
-  { key: 'currency', name: 'Валюта', kedenType: '*Валюта' },
-  { key: 'gross', name: 'Масса брутто, кг', kedenType: '*Вес брутто, кг' },
-  { key: 'net', name: 'Масса нетто, кг', kedenType: 'Вес нетто, кг' },
-  { key: 'quantity', name: 'Количество в доп. ед.', kedenType: '*Количество товара с указанием дополнительной ед.изм.' },
-  { key: 'packInfoKind', name: 'Вид информации об упаковке (всегда 0)', kedenType: '*Вид информации об упаковке' },
-  { key: 'places', name: 'Количество грузовых мест', kedenType: '*Количество грузовых мест' },
-  { key: 'packed', name: 'Наличие упаковки (1/0)', kedenType: '*Информация об упаковке' },
-  { key: 'packageKind', name: 'Вид упаковки', kedenType: '*Вид упаковки' },
-  { key: 'packagesCount', name: 'Количество упаковок', kedenType: '*Количество упаковок' },
-  { key: 'placeDescription', name: 'Описание грузового места', kedenType: 'Описание грузового места' },
-  { key: 'container', name: 'Номер контейнера', kedenType: 'Контейнеры → Номер' },
+  { key: 'code', header: 'код', name: 'Код ТН ВЭД', kedenType: '*Код ТН ВЭД' },
+  { key: 'description', header: 'наим', name: 'Наименование товара', kedenType: '*Коммерческое описание товара' },
+  { key: 'gross', header: 'ВЕС', name: 'Вес брутто, кг', kedenType: '*Вес брутто, кг' },
+  { key: 'value', header: 'сумма', name: 'Стоимость', kedenType: '*Стоимость товара' },
+  { key: 'places', header: 'количество груз мест', name: 'Количество грузовых мест', kedenType: '*Количество грузовых мест' },
+  { key: 'packageKind', header: 'вид упак', name: 'Вид упаковки (код)', kedenType: '*Вид упаковки' },
+  { key: 'currency', header: 'валюта', name: 'Валюта', kedenType: '*Валюта' },
+  { key: 'sign', header: 'признак', name: 'Признак (всегда 1)', kedenType: 'Признак товара, свободного от применения запретов и ограничений' },
+  { key: 'packed', header: 'информац об упак', name: 'Информация об упаковке (1 — с упаковкой, 0 — без)', kedenType: '*Информация об упаковке' },
+  { key: 'packInfoKind', header: 'вид инфо об упак', name: 'Вид информации об упаковке (всегда 0)', kedenType: '*Вид информации об упаковке' },
+  { key: 'packagesCount', header: 'коли упак', name: 'Количество упаковок', kedenType: '*Количество упаковок' },
 ] as const
-/** Подписи столбцов по-русски (лист «Схема»; в окне — по ключу на языке интерфейса); в данные TSV и листа «Товары» не попадают. */
-export const KEDEN_GOODS_HEADER: string[] = KEDEN_GOODS_COLUMNS.map((c) => c.name)
+/** Строка заголовков таблицы — как в файле декларантов. */
+export const KEDEN_GOODS_HEADER: string[] = KEDEN_GOODS_COLUMNS.map((c) => c.header)
 
 /** КЕДЕН импортирует не больше 1000 строк за раз. */
 export const KEDEN_GOODS_MAX = 1000
@@ -68,62 +62,65 @@ function single(values: (string | null | undefined)[]): string {
   return set.size === 1 ? [...set][0]! : ''
 }
 
-/**
- * Страна происхождения для КЕДЕН — ISO-2 (спека 2026-11-26, 4.1): буквы как есть, цифровой ОКСМ — по справочнику стран
- * (форма хранит цифровой код, Zircon AI и Excel дают и то и другое). Не переводится (нет в справочнике, справочник не
- * загружен, название вместо кода) — пусто, проверка предупреждает (countryNotIso).
- */
-export function countryAlpha2(v: string | null | undefined, alpha2ByCode?: ReadonlyMap<string, string>): string {
-  const s = text(v).toUpperCase()
-  if (/^[A-Z]{2}$/.test(s)) return s
-  if (/^\d{1,3}$/.test(s)) return text(alpha2ByCode?.get(s.padStart(3, '0')) ?? alpha2ByCode?.get(s)).toUpperCase()
-  return ''
-}
-
-
 /** Валюта товара; пусто — валюта ТД (transit.docCurrencyCode); нет и её — пусто. */
 const currencyOf = (g: ReestrGoodsItemInput, draft: KedenGoodsSource): string => text(g.currency) || text(draft.transit?.docCurrencyCode)
 
 const placesOf = (g: ReestrGoodsItemInput): number =>
   typeof g.packagesCount === 'number' && Number.isFinite(g.packagesCount) ? g.packagesCount : 0
 const isZeroPlaces = (g: ReestrGoodsItemInput): boolean => g.packagesCount === 0
+const packQuantityOf = (g: ReestrGoodsItemInput): number =>
+  typeof g.packageQuantity === 'number' && Number.isFinite(g.packageQuantity) && g.packageQuantity > 0 ? g.packageQuantity : 0
 
-export function kedenGoodsRows(draft: KedenGoodsSource, refs: KedenRefs = {}): KedenTable {
+/** Вид транспорта 90 — товар идёт своим ходом: «0 — без упаковки», только грузовые места. */
+const isSelfPropelledMode = (draft: KedenGoodsSource): boolean => text(draft.transit?.transportModeCode) === '90'
+/** Коды ТН ВЭД техники своим ходом и коды «без упаковки / единица» — как в плане черновика КЕДЕН на сервере (DefaultPack). */
+const SELF_PROPELLED = ['8701', '8702', '8703', '8704', '8705', '8711', '8716']
+const UNPACKED_TYPES = new Set(['NE', 'NF', 'NG', 'UN'])
+
+/**
+ * Вид упаковки товара: свой (карточка товара) → единственный вид раздела «Упаковка» → по умолчанию, как в плане черновика
+ * КЕДЕН: PK, у техники своим ходом — UN (практика поданных ТД, 10.12.2026).
+ */
+function packageKindOf(g: ReestrGoodsItemInput, sectionKind: string): string {
+  const own = text(g.packageTypeCode).toUpperCase()
+  if (own) return own
+  if (sectionKind) return sectionKind.toUpperCase()
+  return SELF_PROPELLED.some((p) => digits(g.tnvedCode).startsWith(p)) ? 'UN' : 'PK'
+}
+
+export function kedenGoodsRows(draft: KedenGoodsSource): KedenTable {
   const goods = Array.isArray(draft.goods) ? draft.goods : []
-  // Вид упаковки и описание места у товара не хранятся: берём из «Упаковки» партии, когда оно одно; контейнер — тоже один.
-  const packageType = single((draft.packages ?? []).map((p) => p.packageTypeCode))
-  const packageText = single((draft.packages ?? []).map((p) => p.description))
-  const container = (draft.containers ?? []).length === 1 ? text(draft.containers[0]!.containerNumber) : ''
+  const sectionKind = single((draft.packages ?? []).map((p) => p.packageTypeCode))
+  const noPackaging = isSelfPropelledMode(draft)
   // Товар с 0 мест рядом с товарами с местами — лежит в одном месте с ними (паллета на несколько товаров, решение владельца
-  // 30.11: места распределяются по весу, остальным 0). Он в упаковке: «1» и вид упаковки, количество упаковок пусто.
+  // 30.11: места распределяются по весу, остальным 0). Он в упаковке: «1» и вид упаковки; количество упаковок — своё, если задано.
   const anyPlaces = goods.some((g) => placesOf(g) > 0)
   const rows = goods.map((g: ReestrGoodsItemInput) => {
     const places = placesOf(g)
-    const packed = places > 0 || (anyPlaces && isZeroPlaces(g))
+    const packs = packQuantityOf(g)
+    const inPack = !noPackaging && (places > 0 || packs > 0 || (anyPlaces && isZeroPlaces(g)))
+    const kind = inPack ? packageKindOf(g, sectionKind) : ''
     return [
-      digits(g.tnvedCode), text(g.description), countryAlpha2(g.countryOfOrigin, refs.alpha2ByCode), num(g.customsValue), currencyOf(g, draft),
-      num(g.grossWeightKg), num(g.netWeightKg), num(g.quantity), '0',
-      num(g.packagesCount), packed ? '1' : '0', packed ? packageType : '', places > 0 ? num(g.packagesCount) : '',
-      packed ? packageText : '', container,
+      digits(g.tnvedCode), text(g.description), num(g.grossWeightKg), num(g.customsValue), num(g.packagesCount), kind, currencyOf(g, draft), '1',
+      inPack && !UNPACKED_TYPES.has(kind) ? '1' : '0', '0',
+      // Количество упаковок — с упаковочного листа; не задано — столько же, сколько мест (как раньше).
+      inPack ? (packs > 0 ? num(packs) : places > 0 ? num(g.packagesCount) : '') : '',
     ]
   })
   return { header: [...KEDEN_GOODS_HEADER], rows }
 }
 
-export type KedenIssueKind = 'noQuantity' | 'noPlaces' | 'noPackageKind' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
-  | 'countryNotIso' | 'sharedPlace'
-/**
- * Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски;
- * detail — пояснение (единицы «кор ≠ ШТ», нераспознанные единицы и страны).
- */
-export interface KedenIssue { key: KedenIssueKind; text: string; numbers?: number[]; totalsKey?: 'places' | 'grossKg' | 'value'; detail?: string }
+export type KedenIssueKind = 'noPlaces' | 'noGoods' | 'tooMany' | 'codeShort' | 'noDescription' | 'noGross' | 'noValue' | 'noCurrency' | 'codeNot10' | 'totals'
+  | 'sharedPlace'
+/** Пункт проверки: key — вид (для подписи на нужном языке), numbers — номера товаров с 1, text — подпись по-русски. */
+export interface KedenIssue { key: KedenIssueKind; text: string; numbers?: number[]; totalsKey?: 'places' | 'grossKg' | 'value' }
 
 const list = (numbers: number[]): string => {
   const shown = numbers.slice(0, 15).join(', ')
   return numbers.length > 15 ? `${shown} … (всего ${numbers.length})` : shown
 }
 
-export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | null, refs: KedenRefs = {}): { errors: KedenIssue[]; warnings: KedenIssue[] } {
+export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | null): { errors: KedenIssue[]; warnings: KedenIssue[] } {
   const goods = Array.isArray(draft.goods) ? draft.goods : []
   const errors: KedenIssue[] = []
   const warnings: KedenIssue[] = []
@@ -139,29 +136,19 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
   add(errors, 'noDescription', pick((g) => blank(g.description)), 'Нет описания')
   add(errors, 'noGross', pick((g) => !(typeof g.grossWeightKg === 'number' && g.grossWeightKg > 0)), 'Нет массы брутто')
   add(errors, 'noValue', pick((g) => !(typeof g.customsValue === 'number' && g.customsValue > 0)), 'Нет стоимости')
-  add(errors, 'noQuantity', pick((g) => !(typeof g.quantity === 'number' && g.quantity > 0)), 'КЕДЕН не загрузит товары без количества')
+  // Количество в доп. единице и нетто не выгружаются (формат декларантов, 11.12.2026) — их отсутствие не ошибка.
   add(errors, 'noCurrency', pick((g) => !currencyOf(g, draft)), 'Нет валюты')
-  // Вид упаковки КЕДЕН требует у каждого товара с местами (проверка импорта ПИ 26.11); у товара он не хранится — берётся из
-  // «Упаковки», когда там один вид. Нет или разные — ошибка с подсказкой заполнить «Упаковку».
-  const packageKind = single((draft.packages ?? []).map((p) => p.packageTypeCode))
+  // Вид упаковки есть всегда: свой у товара, из «Упаковки» или по умолчанию (PK / UN), как в плане черновика КЕДЕН, —
+  // прежней ошибки «нет вида упаковки» нет.
   const anyPlaces = goods.some((g) => placesOf(g) > 0)
   // «*Количество грузовых мест» обязателен (аудит 30.11): пусто — ошибка; 0 допустим только рядом с товарами с местами
   // (общее место, решение владельца 30.11). Мест нет ни у одного товара — ошибка у всех.
   add(errors, 'noPlaces', pick((g) => !anyPlaces || !(typeof g.packagesCount === 'number' && Number.isFinite(g.packagesCount))),
     'Нет количества грузовых мест')
-  if (!packageKind) add(errors, 'noPackageKind', pick((g) => placesOf(g) > 0 || (anyPlaces && isZeroPlaces(g))), 'Нет вида упаковки (раздел «Упаковка»: один вид, например PK)')
   // 0 мест рядом с товарами с местами — товар в общем месте: КЕДЕН может требовать «частично занятые места» (проверить).
-  if (anyPlaces) add(warnings, 'sharedPlace', pick((g) => isZeroPlaces(g)), 'Товар без своих мест (в общем месте с другими)')
+  // При виде транспорта 90 упаковки нет — предупреждать не о чем.
+  if (anyPlaces && !isSelfPropelledMode(draft)) add(warnings, 'sharedPlace', pick((g) => isZeroPlaces(g)), 'Товар без своих мест (в общем месте с другими)')
   add(warnings, 'codeNot10', pick((g) => { const n = digits(g.tnvedCode).length; return n >= 6 && n < 10 }), 'Код ТН ВЭД короче 10 знаков')
-  // Количество уходит в столбец «в доп. единице» как в упаковочном листе: декларанты его не пересчитывают (ответ 30.11.2026),
-  // поэтому предупреждений о несовпадении единиц нет.
-  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].join(', ')
-  const noIso = goods.flatMap((g, i) => (!blank(g.countryOfOrigin) && !countryAlpha2(g.countryOfOrigin, refs.alpha2ByCode) ? [i + 1] : []))
-  if (noIso.length) {
-    const detail = uniq(noIso.map((n) => text(goods[n - 1]!.countryOfOrigin)))
-    warnings.push({ key: 'countryNotIso', numbers: noIso, detail,
-      text: `Страна происхождения не переведена в буквенный код (${detail}) и в таблицу не попадёт: товары ${list(noIso)}` })
-  }
   // Итоги партии не внесены вовсе — сверять не с чем, предупреждения нет.
   for (const r of partyTotalsEmpty(totals) ? [] : totalsMismatch(totals, goods)) {
     const label = r.key === 'places' ? 'мест' : r.key === 'grossKg' ? 'брутто, кг' : 'стоимость'
@@ -170,15 +157,18 @@ export function kedenGoodsCheck(draft: KedenGoodsSource, totals?: TotalsCheck | 
   return { errors, warnings }
 }
 
-/** Строка буфера для вставки в КЕДЕН (без заголовков): табуляции, перевод строки \n; табы и переводы строк внутри значения — пробел. */
+/**
+ * Строка буфера для вставки в КЕДЕН — тот же формат, что у файла: строка заголовков и строки товаров; табуляции, перевод
+ * строки \n; табы и переводы строк внутри значения — пробел.
+ */
 export function kedenGoodsTsv(table: KedenTable): string {
   const cell = (v: string) => v.replace(/[\t\r\n]+/g, ' ')
-  return table.rows.map((r) => r.map(cell).join('\t')).join('\n')
+  return [table.header, ...table.rows].map((r) => r.map(cell).join('\t')).join('\n')
 }
 
-/** Ширины столбцов по содержимому: от 10 до 60 знаков. */
+/** Ширины столбцов по содержимому и заголовку: от 10 до 60 знаков. */
 const widths = (table: KedenTable): { wch: number }[] =>
-  table.header.map((_, c) => ({ wch: Math.min(60, Math.max(10, ...table.rows.map((r) => (r[c] ?? '').length))) + 1 }))
+  table.header.map((h, c) => ({ wch: Math.min(60, Math.max(10, h.length, ...table.rows.map((r) => (r[c] ?? '').length))) + 1 }))
 
 /** Все ячейки листа — текстом (тип s): код ТН ВЭД не теряет нули. */
 function textSheet(XLSX: typeof import('xlsx'), rows: string[][], cols: { wch: number }[]) {
@@ -196,15 +186,15 @@ function textSheet(XLSX: typeof import('xlsx'), rows: string[][], cols: { wch: n
 }
 
 /**
- * .xlsx: лист «Товары» — только строки товаров, без заголовков (КЕДЕН читает первую строку как товар); лист «Схема» —
- * «№ столбца — что в нём — тип в КЕДЕН» (подсказка для сопоставления; импорт читает первый лист).
+ * .xlsx: лист «Товары» — строка заголовков (как в файле декларантов) и строки товаров; лист «Схема» — «№ столбца —
+ * заголовок — что в нём — тип в КЕДЕН» (подсказка для сопоставления; импорт читает первый лист).
  */
 export async function kedenGoodsXlsx(table: KedenTable): Promise<Blob> {
   const XLSX = await loadXlsx()
   const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, textSheet(XLSX, table.rows, widths(table)), 'Товары')
-  const scheme = [['№ столбца', 'Что в нём', 'Тип в КЕДЕН'], ...KEDEN_GOODS_COLUMNS.map((c, i) => [String(i + 1), c.name, c.kedenType])]
-  XLSX.utils.book_append_sheet(wb, textSheet(XLSX, scheme, [{ wch: 11 }, { wch: 40 }, { wch: 56 }]), 'Схема')
+  XLSX.utils.book_append_sheet(wb, textSheet(XLSX, [table.header, ...table.rows], widths(table)), 'Товары')
+  const scheme = [['№ столбца', 'Заголовок', 'Что в нём', 'Тип в КЕДЕН'], ...KEDEN_GOODS_COLUMNS.map((c, i) => [String(i + 1), c.header, c.name, c.kedenType])]
+  XLSX.utils.book_append_sheet(wb, textSheet(XLSX, scheme, [{ wch: 11 }, { wch: 24 }, { wch: 52 }, { wch: 66 }]), 'Схема')
   const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
   return new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
