@@ -130,6 +130,15 @@ export function mergeFromDocuments(
     }
   }
 
+  // Контейнеры (из CMR, 11.12.2026): добавляются номера, которых в форме ещё нет; введённые вручную не трогаем.
+  const cnum = (v: string | null | undefined) => (v ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase()
+  for (const c of (Array.isArray(data.containers) ? src.containers : []) as RecordDraft['containers']) {
+    if (!cnum(c.containerNumber) || out.containers.some((x) => cnum(x.containerNumber) === cnum(c.containerNumber))) continue
+    const empty = out.containers.find((x) => !cnum(x.containerNumber))
+    if (empty) empty.containerNumber = c.containerNumber
+    else out.containers.push(c)
+  }
+
   // Товары
   if (docGoods.length) out.goods = mode === 'replace' ? docGoods : [...out.goods, ...docGoods]
 
