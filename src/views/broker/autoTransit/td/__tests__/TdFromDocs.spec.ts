@@ -96,6 +96,27 @@ const runRecognize = async () => {
 }
 
 describe('TdPage: «Заполнить из документов»', () => {
+  it('автогруппировка (10.12): товары с одним кодом — одной позицией; «Вернуть по строкам» возвращает строки документа', async () => {
+    sessionStorage.clear()
+    const line = (name: string, gross: number) => good({ description: name, tnvedCode: '7308900000', countryOfOrigin: 'CN', currency: 'CNY', unit: 'pcs', unitCode: null, grossWeightKg: gross, customsValue: 10, packagesCount: 0, quantity: 1 })
+    api.fromDocuments.mockResolvedValue(RESULT({
+      data: { ...RESULT().data, goods: [line('Purlin', 100), line('Stair', 50), line('Plane frame', 25)], transit: { totalValue: 301083.5, grossWeightKg: 175 } as never },
+      conflicts: [], warnings: [],
+    }))
+    await open(response({ isDraft: true, data: fullData({ goods: [] }) }))
+    await settle()
+    await settle()
+    // Три строки с одним кодом, страной, валютой и единицей — одна позиция; «Итого» документа не тронуто.
+    expect(w.findAll('[data-goods-card]')).toHaveLength(1)
+    expect(text(w.get('[data-td-auto-grouped]').text())).toContain('строк 3, позиций 1')
+    expect(text(document.body.textContent ?? '')).toContain('Purlin; Stair; Plane frame')
+    expect((w.get('[data-f="totalValue"]').element as HTMLInputElement).value.replace(/\s/g, '')).toContain('301083')
+    await w.get('[data-td-ungroup]').trigger('click')
+    await settle()
+    expect(w.findAll('[data-goods-card]')).toHaveLength(3)
+    expect(w.find('[data-td-auto-grouped]').exists()).toBe(false)
+  })
+
   it('несколько накладных (10.12): «Разделить» — первая в эту ПИ, на вторую создаётся партия с сохранённой ПИ', async () => {
     sessionStorage.clear()
     const part = (name: string): FromDocumentsResult => RESULT({ data: { ...RESULT().data, goods: [good({ description: name })] }, conflicts: [], warnings: [] })

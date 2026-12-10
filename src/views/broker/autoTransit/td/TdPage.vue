@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { hsGuessesFromAutoTransit, hsGuessText } from '@/utils/hsGuess'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRaw, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { PhArrowLeft, PhCaretDown, PhCaretRight } from '@phosphor-icons/vue'
@@ -37,7 +37,7 @@ import TdSectionMain from './TdSectionMain.vue'
 import FieldChecksPanel from './FieldChecksPanel.vue'
 import { checkViews } from './fieldChecks'
 import { partsHints } from './partsCheck'
-import { groupPreview } from './goodsGroup'
+import { groupGoodsByCode, groupPreview } from './goodsGroup'
 import TdSectionVehicles from './TdSectionVehicles.vue'
 import { TD_SECTIONS, copyWouldReplace, dataExtras, dataToAuto, dataToDraft, draftToData, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, partyTotalsEmpty, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
@@ -446,6 +446,15 @@ const kedenStale = computed(() => isDraft.value || dirty.value)
 // Окно: выбор файлов → ответ сервера → «Подставить в форму». После — плашки «Проверьте» (расхождения между документами
 // и предупреждения разбора) и «Документы не сходятся» (места, брутто, госномер по CMR, инвойсу, упаковочному).
 // Ничего не сохраняется до «Сохранить»; плашки живут до ухода со страницы или «Скрыть».
+// shallowRef: строки хранятся как есть, без реактивной обёртки (их потом копирует structuredClone).
+const autoGrouped = shallowRef<{ lines: typeof draft.goods; from: number; to: number } | null>(null)
+const ungroupGoods = () => {
+  const g = autoGrouped.value
+  if (!g) return
+  td.setGoods(g.lines)
+  autoGrouped.value = null
+}
+watch(() => [truckId.value, partyId.value, response.value?.version] as const, () => { autoGrouped.value = null })
 const fromDocsOpen = ref(false)
 // Авто-распознавание (09.12.2026): ПИ ещё не сохраняли, товаров в форме нет, у машины есть распознаваемые файлы — окно
 // открывается само и распознаёт без кнопок. Один раз на партию за сеанс браузера (обновление страницы не тратит повторно);
@@ -483,7 +492,17 @@ const applyFromDocs = async (r: FromDocumentsResult, mode: GoodsMode): Promise<b
     })
     if (!ok) return false
   }
+  const mixed = mode === 'add' && draft.goods.length > 0
   const clashes = td.applyFromDocuments(r.data, mode)
+  // Товары с одним кодом — одной позицией, как декларанты подают ТД (10.12.2026, решение владельца): в 89 % поданных ТД код
+  // встречается один раз. В остальных строки оставляют раздельно — поэтому рядом кнопка «Вернуть по строкам». К своим
+  // товарам формы («добавить») группировка не применяется.
+  autoGrouped.value = null
+  if (!mixed && groupPreview(draft.goods).lines) {
+    const lines = JSON.parse(JSON.stringify(toRaw(draft.goods))) as typeof draft.goods
+    td.groupGoods()
+    autoGrouped.value = { lines, from: lines.length, to: draft.goods.length }
+  }
   td.checks.value = r.checks ?? []
   // Догадки кода Zircon AI у товаров без кода (27.11.2026) — первой строкой замечаний, в графу не подставляются.
   const guess = hsGuessText(hsGuessesFromAutoTransit(r), t)
@@ -510,6 +529,9 @@ const splitShipments = async (r: FromDocumentsResult): Promise<boolean> => {
       if (!fresh) throw new Error('party')
       const resp = await getDeclaration(truckId.value, fresh.id)
       const merged = mergeFromDocuments(dataToDraft(resp.data), dataToAuto(resp.data), s.result.data, 'add')
+      // Как в открытой ПИ: товары с одним кодом — одной позицией; число позиций — по списку.
+      merged.draft.goods = groupGoodsByCode(merged.draft.goods)
+      if (merged.draft.goods.length) (merged.draft.transit as unknown as Record<string, unknown>).goodsQuantity = merged.draft.goods.length
       await saveDeclaration(truckId.value, fresh.id, { version: resp.version, data: draftToData(merged.draft, dataExtras(resp.data), merged.auto) })
       created++
     }
@@ -756,6 +778,13 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         </ul>
         <p class="m-0 text-xs">{{ t(`${T}.fromDocs.checkHint`) }}</p>
       </section>
+
+      <ZAlert v-if="autoGrouped && !readOnly" type="info" show-icon data-td-auto-grouped>
+        {{ t(`${T}.group.autoDone`, { from: autoGrouped.from, to: autoGrouped.to }) }}
+        <template #action>
+          <ZButton size="sm" class="max-sm:h-11" data-td-ungroup @click="ungroupGoods">{{ t(`${T}.group.autoUndo`) }}</ZButton>
+        </template>
+      </ZAlert>
 
       <section
         v-if="fromDocsReport && (fromDocsReport.conflicts.length || fromDocsReport.warnings.length)"

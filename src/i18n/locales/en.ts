@@ -938,7 +938,7 @@ export default {
             'organizations_consignee': 'Consignee BIN', 'organizations_consignor': 'Consignor',
           },
         },
-                group: { goodsButton: 'Group by code ({n})', goodsTitle: 'Group goods by code?', goodsText: 'Lines with the same code, country of origin, currency and unit: {lines}. Items left after grouping: {positions}. Quantity, weight, packages and value are added up, descriptions are joined with «;». You can undo before saving.', goodsOk: 'Group', 
+                group: { autoDone: 'Goods with the same code are grouped: {from} lines, {to} items. Quantity, weight, places and value are summed.', autoUndo: 'Back to lines', goodsButton: 'Group by code ({n})', goodsTitle: 'Group goods by code?', goodsText: 'Lines with the same code, country of origin, currency and unit: {lines}. Items left after grouping: {positions}. Quantity, weight, packages and value are added up, descriptions are joined with «;». You can undo before saving.', goodsOk: 'Group', 
           title: 'Trucks in the PI: {n}',
           lead: 'lead',
           share: '{places} packages · {kg} kg · {value}',
