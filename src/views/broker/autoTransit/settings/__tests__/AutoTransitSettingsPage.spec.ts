@@ -9,6 +9,7 @@ import { confirmState } from '@/ui/confirm'
 
 const api = vi.hoisted(() => ({
   getSettings: vi.fn(), saveSettings: vi.fn(), uploadContractTemplate: vi.fn(), deleteContractTemplate: vi.fn(), downloadContractTemplate: vi.fn(),
+  uploadWorkbookTemplate: vi.fn(), deleteWorkbookTemplate: vi.fn(), downloadWorkbookTemplate: vi.fn(),
 }))
 vi.mock('@/api/autoTransit', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/autoTransit')>()), ...api }))
 const msg = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }))
@@ -219,5 +220,75 @@ describe('AutoTransitSettingsPage', () => {
     expect(w.find('[data-contract-upload]').exists()).toBe(false)
     expect(w.find('[data-contract-delete]').exists()).toBe(false)
     expect(w.find('[data-contract-download]').exists()).toBe(true)
+  })
+  // ---- 11.12.2026: книга документов и представители по доверенности ----
+  const pickWorkbook = async (file: File) => {
+    const input = w.get('[data-workbook-input]')
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+    await input.trigger('change')
+    await flushPromises()
+  }
+
+  it('книга документов: без шаблона — подсказка; не .xlsx — ошибка без запроса; загрузка — файл и поля без подписи', async () => {
+    await mountAs(['autotransit.read', 'autotransit.manage'])
+    expect(w.find('[data-workbook-none]').exists()).toBe(true)
+    expect(w.find('[data-workbook-delete]').exists()).toBe(false)
+    await pickWorkbook(new File(['x'], 'книга.xls'))
+    expect(api.uploadWorkbookTemplate).not.toHaveBeenCalled()
+    expect(w.get('[data-workbook-error]').text()).toBe('Нужна книга Excel .xlsx до 5 МБ.')
+
+    api.uploadWorkbookTemplate.mockResolvedValue({ fileName: 'Книга.xlsx', sizeBytes: 73000, uploadedAtUtc: '2026-12-11T10:00:00Z', unknownKeys: ['Перевозчик'] })
+    await pickWorkbook(new File(['x'], 'Книга.xlsx'))
+    expect(api.uploadWorkbookTemplate).toHaveBeenCalledTimes(1)
+    expect(w.get('[data-workbook-file]').text()).toContain('Книга.xlsx')
+    expect(w.get('[data-workbook-unmatched]').text()).toContain('Перевозчик')
+    expect(w.find('[data-workbook-error]').exists()).toBe(false)
+
+    api.uploadWorkbookTemplate.mockRejectedValue(Object.assign(new Error('400'), { response: { status: 400, data: { errors: { file: 'В книге нет листа «Лист1»' } } } }))
+    await pickWorkbook(new File(['x'], 'Другая.xlsx'))
+    expect(w.get('[data-workbook-error]').text()).toBe('В книге нет листа «Лист1»')
+  })
+
+  it('книга документов: удаление — после подтверждения; только чтение — без загрузки и удаления', async () => {
+    api.getSettings.mockResolvedValue({ ...DEFAULTS(), workbookTemplate: { fileName: 'Книга.xlsx', sizeBytes: 1000, uploadedAtUtc: '2026-12-11T10:00:00Z' } })
+    await mountAs(['autotransit.read', 'autotransit.manage'])
+    api.deleteWorkbookTemplate.mockResolvedValue(undefined)
+    await w.get('[data-workbook-delete]').trigger('click')
+    await flushPromises()
+    confirmState.resolve(true)
+    await flushPromises()
+    expect(api.deleteWorkbookTemplate).toHaveBeenCalledTimes(1)
+    expect(w.find('[data-workbook-none]').exists()).toBe(true)
+    w.unmount()
+
+    await mountAs(['autotransit.read'])
+    expect(w.find('[data-workbook-upload]').exists()).toBe(false)
+    expect(w.find('[data-workbook-delete]').exists()).toBe(false)
+    expect(w.find('[data-workbook-download]').exists()).toBe(true)
+  })
+
+  it('представители: добавить, проверить ИИН, сохранить списком; пустая строка не отправляется', async () => {
+    await mountAs(['autotransit.read', 'autotransit.manage'])
+    expect(w.find('[data-rep-empty]').exists()).toBe(true)
+    await w.get('[data-rep-add]').trigger('click')
+    await w.get('[data-rep-add]').trigger('click')
+    const rows = w.findAll('[data-rep-row]')
+    expect(rows).toHaveLength(2)
+    await rows[0]!.get('[data-f="iin"]').setValue('12345')
+    await w.get('[data-settings-form]').trigger('submit')
+    await flushPromises()
+    expect(api.saveSettings).not.toHaveBeenCalled()
+    expect(rows[0]!.text()).toContain('Введите ФИО')
+    expect(rows[0]!.text()).toContain('ИИН — 12 цифр')
+
+    await rows[0]!.get('[data-f="fullName"]').setValue(' ТЕСТОВ ТЕСТ ')
+    await rows[0]!.get('[data-f="iin"]').setValue('0000000000 17')
+    await rows[0]!.get('[data-f="idDoc"]').setValue('000000001 от 02.01.2020')
+    api.saveSettings.mockResolvedValue({ ...DEFAULTS(), representatives: [{ fullName: 'ТЕСТОВ ТЕСТ', iin: '000000000017', idDoc: '000000001 от 02.01.2020', address: null }] })
+    await w.get('[data-settings-form]').trigger('submit')
+    await flushPromises()
+    const body = api.saveSettings.mock.calls[0]![0] as AutoTransitSettings
+    expect(body.representatives).toEqual([{ fullName: 'ТЕСТОВ ТЕСТ', iin: '000000000017', idDoc: '000000001 от 02.01.2020', address: null }])
+    expect(w.findAll('[data-rep-row]')).toHaveLength(1)
   })
 })

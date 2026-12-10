@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutoVehicle } from '@/api/autoTransit'
 import {
-  autoToData, dataExtras, dataToAuto, dataToDraft, draftToData, missingLabel, missingSection, missingTarget, newVehicle,
+  autoToData, dataExtras, dataToAuto, dataToDraft, draftToData, iinValid, missingLabel, missingSection, missingTarget, newVehicle,
   removeVehicle, totalsMismatch, partyTotalsEmpty, vehiclesState, applyVehiclePair, currentVehiclePair, firstHitch, VEHICLE_PAIRS,
 } from '../tdModel'
 import { fullData, manyGoods } from './tdFixture'
@@ -68,6 +68,24 @@ describe('tdModel: машины и водитель', () => {
     const back = draftToData(dataToDraft(data), dataExtras(data), dataToAuto(data))
     expect(back.vehicles).toEqual([tractor(), trailer()])
     expect(back.driver).toEqual(driver)
+  })
+
+  it('представитель по доверенности: из ответа — в модель, в PUT — как был; пустой — явный null; ИИН — 12 цифр или пусто', () => {
+    const representative = { fullName: 'ТЕСТОВ ТЕСТ', iin: '000000000017', idDoc: '000000001 от 02.01.2020', address: 'Г. НИГДЕ' }
+    const data = { ...fullData(), vehicles: [tractor()], driver, representative }
+    expect(Object.keys(dataExtras(data))).not.toContain('representative')
+    expect(dataToAuto(data).representative).toEqual(representative)
+    expect(draftToData(dataToDraft(data), dataExtras(data), dataToAuto(data)).representative).toEqual(representative)
+    // Старая ПИ без поля — пустой представитель в форме и явный null в PUT (сервер очищает; «нет поля» он бы не тронул).
+    const old = dataToAuto(fullData())
+    expect(old.representative).toEqual({ fullName: null, iin: null, idDoc: null, address: null })
+    const body = draftToData(dataToDraft(fullData()), {}, old)
+    expect('representative' in body).toBe(true)
+    expect(body.representative).toBeNull()
+    expect(iinValid('000000000017')).toBe(true)
+    expect(iinValid('')).toBe(true)
+    expect(iinValid(null)).toBe(true)
+    expect(iinValid('12345')).toBe(false)
   })
 
   it('незаполненный водитель уходит как null; данные модели не связаны с ответом', () => {

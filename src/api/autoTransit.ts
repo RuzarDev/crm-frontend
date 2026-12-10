@@ -395,6 +395,8 @@ export interface DeclarationData {
   vehicles?: AutoVehicle[]
   /** Водитель; null или нет поля — не заполнен. */
   driver?: AutoDriver | null
+  /** Представитель по доверенности (11.12.2026); null — нет. В PUT: нет поля — сервер не меняет, null — очищает. */
+  representative?: AutoRepresentative | null
 }
 
 export type AutoVehicleRole = 'tractor' | 'trailer' | 'truck'
@@ -413,6 +415,17 @@ export interface AutoDriver {
   docKindCode: string | null
   docNumber: string | null
   personalNumber: string | null
+}
+
+/**
+ * Представитель по доверенности: лицо, действующее от имени получателя. idDoc — номер и дата удостоверения одной строкой,
+ * iin — 12 цифр или пусто. Персональные данные: не логировать.
+ */
+export interface AutoRepresentative {
+  fullName: string | null
+  iin: string | null
+  idDoc: string | null
+  address: string | null
 }
 
 /** Итоги по товарам против итогов партии (decimal, без округления). */
@@ -603,13 +616,17 @@ export interface AutoTransitSettings {
   contractTemplate?: ContractTemplateInfo | null
   /** Ключи подстановки шаблона договора ({{ключ}}), в порядке показа. Только чтение. */
   contractKeys?: string[]
+  /** 11.12.2026: загруженный шаблон «Книги документов» (.xlsx; null — нет). Только чтение, PUT его не меняет. */
+  workbookTemplate?: ContractTemplateInfo | null
+  /** 11.12.2026: представители по доверенности фирмы — список для выбора в ПИ. В PUT: нет поля — не меняется. */
+  representatives?: AutoRepresentative[]
 }
 
 export interface ContractTemplateInfo {
   fileName: string
   sizeBytes: number
   uploadedAtUtc: string
-  /** Только в ответе на загрузку: ключи шаблона, которых платформа не знает. */
+  /** Только в ответе на загрузку: ключи шаблона, которых платформа не знает (у книги — поля «Лист1» без подписи). */
   unknownKeys?: string[] | null
 }
 
@@ -637,6 +654,23 @@ export const deleteContractTemplate = async (): Promise<void> => { await apiClie
 
 /** Скачать загруженный шаблон (autotransit.read). */
 export const downloadContractTemplate = () => downloadBlob(templateUrl, 'template.docx')
+
+const workbookTemplateUrl = '/auto-transit/settings/workbook-template'
+
+/** Загрузить шаблон «Книги документов» (.xlsx до 5 МБ с листом «Лист1», autotransit.manage). 400 { errors: { file } } страница пишет сама. */
+export const uploadWorkbookTemplate = async (file: File): Promise<ContractTemplateInfo> => {
+  const form = new FormData()
+  form.append('file', file)
+  return (await apiClient.post<ContractTemplateInfo>(workbookTemplateUrl, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    silentStatuses: [400, 409],
+  })).data
+}
+
+export const deleteWorkbookTemplate = async (): Promise<void> => { await apiClient.delete(workbookTemplateUrl) }
+
+/** Скачать загруженный шаблон книги (autotransit.read). */
+export const downloadWorkbookTemplate = () => downloadBlob(workbookTemplateUrl, 'workbook.xlsx')
 
 // ───────── файлы ─────────
 
@@ -684,22 +718,28 @@ export const zipUrl = (id: string): string => `${base(id)}/files/all.zip`
 /** Скачать файл по пути fileUrl/zipUrl с входом; имя — из Content-Disposition, иначе fallbackName. */
 export const downloadBlob = async (
   url: string, fallbackName: string, opts: { silentStatuses?: number[] } = {},
-): Promise<{ blob: Blob; fileName: string }> => {
+): Promise<{ blob: Blob; fileName: string; warnings: string }> => {
   const res = await apiClient.get(url, { responseType: 'blob', ...(opts.silentStatuses ? { silentStatuses: opts.silentStatuses } : {}) })
   const cd = String(res.headers?.['content-disposition'] ?? '')
   const m = /filename\*=UTF-8''([^;]+)/i.exec(cd) ?? /filename="?([^";]+)"?/i.exec(cd)
-  return { blob: res.data as Blob, fileName: m ? decodeURIComponent(m[1]!) : fallbackName }
+  // Книга документов: поля, которые сервер не смог заполнить (подпись в шаблоне не совпала), — в заголовке ответа.
+  let warnings = ''
+  try { warnings = decodeURIComponent(String(res.headers?.['x-workbook-warnings'] ?? '')) } catch { /* не читается — без предупреждения */ }
+  return { blob: res.data as Blob, fileName: m ? decodeURIComponent(m[1]!) : fallbackName, warnings }
 }
 
 // ───────── опись и акт осмотра из ПИ (этап 3) ─────────
 
 /** Документы из сохранённой ПИ партии: опись документов ТД и заготовка акта таможенного осмотра. */
-export type PartyDocKind = 'inventory' | 'inspection-act' | 'contract'
-export const partyDocUrl = (id: string, partyId: string, kind: PartyDocKind): string => `${party(id, partyId)}/declaration/${kind}.docx`
+export type PartyDocKind = 'workbook' | 'inventory' | 'inspection-act' | 'contract'
+/** Книга документов (11.12.2026) — .xlsx из шаблона фирмы, остальные — .docx. */
+export const partyDocExt = (kind: PartyDocKind): string => (kind === 'workbook' ? 'xlsx' : 'docx')
+export const partyDocUrl = (id: string, partyId: string, kind: PartyDocKind): string => `${party(id, partyId)}/declaration/${kind}.${partyDocExt(kind)}`
 
 /**
  * Скачать .docx из ПИ (право autotransit.read). 409 { code: 'declaration_not_saved' } — ПИ ни разу не сохраняли,
- * { code: 'contract_template_missing' } — нет шаблона договора экспедиции (этап 3б): тост пишет
+ * { code: 'contract_template_missing' } — нет шаблона договора экспедиции (этап 3б), { code: 'workbook_template_missing' } —
+ * нет шаблона книги документов: тост пишет
  * страница сама (код читается из ответа-Blob через blobErrorCode); прочие ошибки — общий тост перехватчика.
  */
 export const downloadPartyDoc = (id: string, partyId: string, kind: PartyDocKind, fallbackName: string) =>

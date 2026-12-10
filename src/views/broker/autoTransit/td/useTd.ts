@@ -6,7 +6,7 @@ import { message } from '@/ui/message'
 import { useGoodsTotalsSync, writeGoodsTotals } from '@/views/broker/transit/record/goodsTotalsSync'
 import { assignDraft, changedSections, mergeDrafts, type RecordDraft, type SectionKey } from '@/views/broker/transit/record/recordModel'
 import {
-  TD_SECTIONS, applyCopy, dataExtras, dataToAuto, dataToDraft, draftToData, totalsMismatch, type AutoPart, type TdSectionKey, type TotalsRow,
+  TD_SECTIONS, applyCopy, dataExtras, dataToAuto, dataToDraft, draftToData, toRepresentative, totalsMismatch, type AutoPart, type TdSectionKey, type TotalsRow,
 } from './tdModel'
 import { mergeFromDocuments, type GoodsMode, type PartyClash } from './fromDocs'
 import { groupGoodsByCode } from './goodsGroup'
@@ -101,6 +101,8 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
   const setAuto = (a: AutoPart) => {
     auto.vehicles.splice(0, auto.vehicles.length, ...a.vehicles)
     Object.assign(auto.driver, a.driver)
+    // Локальный черновик, сохранённый до 11.12.2026, представителя не держит — текущий не трогаем.
+    if (a.representative) Object.assign(auto.representative, toRepresentative(a.representative))
   }
   const totals = useGoodsTotalsSync(() => draft.goods, () => draft.transit)
   const response = shallowRef<DeclarationResponse | null>(null)
@@ -186,6 +188,7 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
       setAuto({
         vehicles: JSON.stringify(mine.vehicles) !== JSON.stringify(was.vehicles) ? mine.vehicles : theirsAuto.vehicles,
         driver: JSON.stringify(mine.driver) !== JSON.stringify(was.driver) ? mine.driver : theirsAuto.driver,
+        representative: JSON.stringify(mine.representative) !== JSON.stringify(was.representative) ? mine.representative : theirsAuto.representative,
       })
     }
     autoSnap.value = theirsAutoJson
