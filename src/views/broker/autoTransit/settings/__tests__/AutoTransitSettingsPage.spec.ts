@@ -267,6 +267,29 @@ describe('AutoTransitSettingsPage', () => {
     expect(w.find('[data-workbook-download]').exists()).toBe(true)
   })
 
+  it('лицо, представляющее ПИ: показывается, БИН — 12 цифр, сохраняется; пусто — null', async () => {
+    api.getSettings.mockResolvedValue({ ...DEFAULTS(), submitterType: 'ЮЛ', submitterBin: '000000000123', submitterName: 'ТОО ПОДАЮЩЕЕ ЛИЦО' })
+    await mountAs(['autotransit.read', 'autotransit.manage'])
+    const block = w.get('[data-submitter]')
+    expect(block.text()).toContain('Лицо, представляющее ПИ')
+    expect((block.get('[data-f="submitterBin"]').element as HTMLInputElement).value).toBe('000000000123')
+    expect((block.get('[data-f="submitterName"]').element as HTMLInputElement).value).toBe('ТОО ПОДАЮЩЕЕ ЛИЦО')
+
+    await block.get('[data-f="submitterBin"]').setValue('0000 0000 01')
+    await w.get('[data-settings-form]').trigger('submit')
+    await flushPromises()
+    expect(api.saveSettings).not.toHaveBeenCalled()
+    expect(block.text()).toContain('БИН — 12 цифр, введено 10')
+
+    await block.get('[data-f="submitterBin"]').setValue('000000000456')
+    await block.get('[data-f="submitterName"]').setValue('  ')
+    api.saveSettings.mockResolvedValue({ ...DEFAULTS(), submitterType: 'ЮЛ', submitterBin: '000000000456', submitterName: null })
+    await w.get('[data-settings-form]').trigger('submit')
+    await flushPromises()
+    const body = api.saveSettings.mock.calls[0]![0] as AutoTransitSettings
+    expect([body.submitterType, body.submitterBin, body.submitterName]).toEqual(['ЮЛ', '000000000456', null])
+  })
+
   it('представители: добавить, проверить ИИН, сохранить списком; пустая строка не отправляется', async () => {
     await mountAs(['autotransit.read', 'autotransit.manage'])
     expect(w.find('[data-rep-empty]').exists()).toBe(true)

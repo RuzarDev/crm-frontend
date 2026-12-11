@@ -85,6 +85,11 @@ export interface AutoPart {
   driver: AutoDriver
   /** Представитель по доверенности (11.12.2026). Нет в старом локальном черновике — считается пустым. */
   representative: AutoRepresentative
+  /**
+   * «Запомнить в списке фирмы» (11.12.2026): при сохранении ПИ сервер добавит представителя в список настроек. В data не
+   * уходит (флаг запроса), после сохранения и загрузки сбрасывается.
+   */
+  rememberRepresentative?: boolean
 }
 
 const DRIVER_KEYS = ['fullName', 'countryCode', 'docKindCode', 'docNumber', 'personalNumber'] as const
@@ -159,6 +164,30 @@ export function toRepresentative(raw: unknown): AutoRepresentative {
   return r
 }
 
+/** Ключ сравнения ФИО, как на сервере: без учёта регистра и лишних пробелов. */
+export const nameKey = (v: string | null | undefined): string => (v ?? '').trim().split(/\s+/).filter(Boolean).join(' ').toUpperCase()
+
+/** Тот же человек, что в строке списка фирмы: совпало ФИО; ИИН, если задан у обоих, тоже должен совпасть. */
+export function sameRepresentative(a: AutoRepresentative, b: AutoRepresentative): boolean {
+  const ka = nameKey(a.fullName)
+  if (!ka || ka !== nameKey(b.fullName)) return false
+  const ia = a.iin?.trim() ?? ''
+  const ib = b.iin?.trim() ?? ''
+  return !ia || !ib || ia === ib
+}
+
+/**
+ * ИИН/БИН лица из Казахстана (страна KZ, 398 или не указана) задан, но это не ровно 12 цифр: сколько знаков введено;
+ * null — ошибки нет. Как на сервере (ResidentBinError): такое лицо КЕДЕН получает иностранной организацией без БИН.
+ */
+export function residentBinError(bin: string | null | undefined, countryCode: string | null | undefined): number | null {
+  const b = (bin ?? '').trim()
+  if (!b) return null
+  const c = (countryCode ?? '').trim().toUpperCase()
+  if (c && c !== 'KZ' && c !== '398') return null
+  return /^\d{12}$/.test(b) ? null : b.length
+}
+
 /** ИИН представителя: пусто или 12 цифр. */
 export const iinValid = (v: string | null | undefined): boolean => !v || !v.trim() || /^\d{12}$/.test(v.trim())
 
@@ -173,7 +202,7 @@ export function dataToAuto(data: Partial<DeclarationData> | null | undefined): A
   })
   const driver = emptyDriver()
   if (isObj(d.driver)) for (const k of DRIVER_KEYS) driver[k] = strOrNull((d.driver as unknown as Record<string, unknown>)[k])
-  return { vehicles, driver, representative: toRepresentative(d.representative) }
+  return { vehicles, driver, representative: toRepresentative(d.representative), rememberRepresentative: false }
 }
 
 const blank = (v: string | null | undefined) => !v || !v.trim()
@@ -329,6 +358,8 @@ export function missingSection(m: DeclarationMissing): TdSectionKey {
   if (HIDDEN_TO_VEHICLES.has(m.section)) return 'vehicles'
   const { head, field } = parseMissingKey(m.key)
   if (head === 'vehicles' || head === 'driver') return 'vehicles'
+  // Представитель по доверенности — в «Перевозчиках», под перевозчиком (11.12.2026).
+  if (head === 'representative') return 'carriers'
   const onPage = (s: SectionKey): TdSectionKey => (PAGE_SECTIONS.has(s) ? s : HIDDEN_TO_VEHICLES.has(s) ? 'vehicles' : 'main')
   if (head === 'transit' && field && field in TRANSIT_FIELD_SECTION) return onPage(TRANSIT_FIELD_SECTION[field as keyof ReestrTransitFields])
   if (head in COLLECTION_SECTION) return onPage(COLLECTION_SECTION[head as CollectionKey])
@@ -348,6 +379,7 @@ export function missingTarget(m: DeclarationMissing): { field: string | null; in
   if (head === 'transit') return { field, index: 0 }
   // Поля водителя — data-f="driver.<поле>" (у машин свои countryCode); машины — поле в своей строке.
   if (head === 'driver') return { field: field ? `driver.${field}` : null, index: 0 }
+  if (head === 'representative') return { field: field ? `representative.${field}` : null, index: 0 }
   if (head === 'vehicles') return { field: index != null ? field : null, index: index ?? 0 }
   if (head in COLLECTION_SECTION) return { field: index != null ? field : null, index: index ?? 0 }
   if (head in TRANSIT_FIELD_SECTION) return { field: head, index: 0 }
@@ -365,6 +397,9 @@ export function missingLabel(m: DeclarationMissing): { key: string; params: Reco
   if (head === 'vehicles' && index != null) return { key: 'vehicleItem', params: { n: index + 1, field: field ?? '' } }
   if (head === 'doc44' && index != null) return { key: 'doc44Item', params: { n: index + 1, field: field ?? '' } }
   if (head === 'guarantees' && field === 'basisCode') return { key: 'guaranteeBasis', params: {} }
+  // 11.12.2026: ИИН/БИН лица из Казахстана не из 12 цифр.
+  if (head === 'carriers' && index != null && field === 'bin') return { key: 'carrierBin', params: { n: index + 1 } }
+  if (head === 'organizations' && index != null && field === 'bin') return { key: 'consigneeBin', params: {} }
   return { key: m.key.trim().replace(/^transit\./, '').replace(/[.[\]]+/g, '_').replace(/_$/, ''), params: {} }
 }
 

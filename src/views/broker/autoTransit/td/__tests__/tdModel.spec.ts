@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dataToDraft, draftToData, missingLabel, missingSection, missingTarget, singleGoodsCurrency, distributePlacesByWeight, TD_SECTIONS } from '../tdModel'
+import { dataToDraft, draftToData, residentBinError, sameRepresentative, missingLabel, missingSection, missingTarget, singleGoodsCurrency, distributePlacesByWeight, TD_SECTIONS } from '../tdModel'
 import { fullData, manyGoods } from './tdFixture'
 
 describe('tdModel: dataToDraft / draftToData', () => {
@@ -86,6 +86,37 @@ describe('tdModel: незаполненное', () => {
     expect(missingLabel({ key: 'goods[2].tnvedCode', section: 'goods' })).toEqual({ key: 'goodsItem', params: { n: 3, field: 'tnvedCode' } })
     expect(missingLabel({ key: 'organizations.consignee', section: 'organizations' })).toEqual({ key: 'organizations_consignee', params: {} })
     expect(missingLabel({ key: 'transit.departureCountryCode', section: 'main' })).toEqual({ key: 'departureCountryCode', params: {} })
+  })
+
+  it('11.12.2026: ИИН/БИН лица из Казахстана — ровно 12 цифр; пункты «Не заполнено» ведут к полю', () => {
+    expect(residentBinError('0207025001050', '398')).toBe(13)
+    expect(residentBinError('0207025001050', 'kz')).toBe(13)
+    expect(residentBinError('02070250010', null)).toBe(11)
+    expect(residentBinError('02070250010A', '')).toBe(12)
+    expect(residentBinError(' 020702500105 ', '398')).toBeNull()
+    expect(residentBinError('0207025001050', '156')).toBeNull()
+    expect(residentBinError('', '398')).toBeNull()
+    expect(residentBinError(null, null)).toBeNull()
+
+    const carrier = { key: 'carriers[1].bin', section: 'carriers' }
+    expect(missingSection(carrier)).toBe('carriers')
+    expect(missingTarget(carrier)).toEqual({ field: 'bin', index: 1 })
+    expect(missingLabel(carrier)).toEqual({ key: 'carrierBin', params: { n: 2 } })
+    const consignee = { key: 'organizations[0].bin', section: 'organizations' }
+    expect(missingTarget(consignee)).toEqual({ field: 'bin', index: 0 })
+    expect(missingLabel(consignee)).toEqual({ key: 'consigneeBin', params: {} })
+    // Представитель по доверенности живёт в «Перевозчиках».
+    expect(missingSection({ key: 'representative.fullName', section: 'unknown' })).toBe('carriers')
+    expect(missingTarget({ key: 'representative.fullName', section: 'carriers' })).toEqual({ field: 'representative.fullName', index: 0 })
+  })
+
+  it('11.12.2026: тот же представитель — ФИО без регистра и лишних пробелов; ИИН, если задан у обоих', () => {
+    const r = (fullName: string | null, iin: string | null = null) => ({ fullName, iin, idDoc: null, address: null })
+    expect(sameRepresentative(r('Иванов Иван'), r('  ИВАНОВ   иван '))).toBe(true)
+    expect(sameRepresentative(r('Иванов Иван', '000000000017'), r('Иванов Иван'))).toBe(true)
+    expect(sameRepresentative(r('Иванов Иван', '000000000017'), r('Иванов Иван', '000000000025'))).toBe(false)
+    expect(sameRepresentative(r('Иванов Иван'), r('Иванов Пётр'))).toBe(false)
+    expect(sameRepresentative(r(' '), r(null))).toBe(false)
   })
 
   it('порядок разделов страницы ТД — без «Строки реестра», контейнеры отдельно', () => {

@@ -55,6 +55,10 @@ const normalize = (s: AutoTransitSettings): AutoTransitSettings => ({
   representatives: (Array.isArray(s.representatives) ? s.representatives : []).map((r) => ({
     fullName: r.fullName ?? '', iin: r.iin ?? '', idDoc: r.idDoc ?? '', address: r.address ?? '',
   })),
+  // 11.12.2026: лицо, представляющее ПИ («пока постоянно будем подаваться от UG»); пусто — организация платформы.
+  submitterType: s.submitterType ?? null,
+  submitterBin: s.submitterBin ?? null,
+  submitterName: s.submitterName ?? null,
 })
 const apply = (s: AutoTransitSettings) => {
   if (s.workbookTemplate !== undefined) workbook.value = s.workbookTemplate ?? null
@@ -86,11 +90,15 @@ const body = (d: AutoTransitSettings): AutoTransitSettings => ({
   // Полностью пустые строки не отправляются.
   representatives: reps(d).map((r) => ({ fullName: trimOrNull(r.fullName), iin: trimOrNull(r.iin), idDoc: trimOrNull(r.idDoc), address: trimOrNull(r.address) }))
     .filter((r) => r.fullName || r.iin || r.idDoc || r.address),
+  submitterType: trimOrNull(d.submitterType),
+  submitterBin: trimOrNull(d.submitterBin),
+  submitterName: trimOrNull(d.submitterName),
 })
 const reps = (d: AutoTransitSettings): AutoRepresentative[] => d.representatives ?? []
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== saved.value)
 
-const { guaranteeTypes } = useLocalOptions()
+const { guaranteeTypes, subjectTypes } = useLocalOptions()
+const setSubmitterBin = (v: unknown) => { if (draft.value) draft.value.submitterBin = String(v ?? '').replace(/\D/g, '').slice(0, 12) || null }
 const FILE_KINDS: Doc44FileKind[] = ['cmr', 'invoice', 'packing', 'passport']
 const baseKindOptions = computed<ZOption[]>(() => FILE_KINDS.map((k) => ({ value: k, label: t(`${S}.fileKinds.${k}`) })))
 /**
@@ -126,6 +134,8 @@ const validate = (d: AutoTransitSettings): Record<string, string> => {
     if (!/^\d{5}$/.test(x.code.trim())) e[`doc44Template.${i}.code`] = t(`${S}.codeInvalid`)
     if (!x.name.trim()) e[`doc44Template.${i}.name`] = t(`${S}.nameRequired`)
   })
+  const bin = d.submitterBin?.trim() ?? ''
+  if (bin && !/^\d{12}$/.test(bin)) e.submitterBin = t(`${S}.submitterBinInvalid`, { n: bin.length })
   reps(d).forEach((r, i) => {
     const any = [r.fullName, r.iin, r.idDoc, r.address].some((v) => v && v.trim())
     if (any && !r.fullName?.trim()) e[`representatives.${i}.fullName`] = t(`${S}.repNameRequired`)
@@ -359,6 +369,22 @@ const deleteBtn = 'inline-flex size-9 shrink-0 cursor-pointer items-center justi
           <PhPlus :size="14" aria-hidden="true" />{{ t(`${S}.add`) }}
         </ZButton>
         <p v-if="canEdit && draft.doc44Template.length >= MAX_ROWS" class="m-0 text-xs text-muted" data-doc44-limit>{{ t(`${S}.rowsLimit`, { n: MAX_ROWS }) }}</p>
+      </section>
+
+      <section class="flex min-w-0 flex-col gap-3 border-t border-line pt-5" aria-labelledby="ats-submitter" data-submitter>
+        <h2 id="ats-submitter" :class="groupTitle">{{ t(`${S}.groupSubmitter`) }}</h2>
+        <p class="m-0 max-w-[46rem] text-xs text-muted">{{ t(`${S}.submitterHint`) }}</p>
+        <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+          <ZField :label="t(`${S}.submitterType`)" :error="errors.submitterType">
+            <ZSelect :value="draft.submitterType" :options="subjectTypes" allow-clear :disabled="!canEdit" :placeholder="canEdit ? t(`${S}.submitterChoose`) : ''" class="max-sm:*:h-11" data-f="submitterType" @update:value="draft.submitterType = str($event)" />
+          </ZField>
+          <ZField :label="t(`${S}.submitterBin`)" :error="errors.submitterBin">
+            <ZInput :value="draft.submitterBin" mono inputmode="numeric" :maxlength="12" :disabled="!canEdit" class="max-sm:h-11" data-f="submitterBin" @update:value="setSubmitterBin($event)" />
+          </ZField>
+          <ZField :label="t(`${S}.submitterName`)" :error="errors.submitterName">
+            <ZInput :value="draft.submitterName" :maxlength="500" :disabled="!canEdit" class="max-sm:h-11" data-f="submitterName" @update:value="draft.submitterName = str($event)" />
+          </ZField>
+        </div>
       </section>
 
       <section class="flex min-w-0 flex-col gap-3 border-t border-line pt-5" aria-labelledby="ats-reps" data-representatives>

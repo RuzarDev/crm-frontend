@@ -484,6 +484,10 @@ export interface DeclarationResponse {
   kedenDraft?: KedenDraftMark | null
   /** У главной — файлы машин присоединённых партий (для «Заполнить из документов»); иначе []. */
   groupFiles?: GroupFile[]
+  /** Только в ответе PUT (11.12.2026): representatives_limit | representative_not_remembered — ПИ при этом сохранена. */
+  warnings?: string[]
+  /** Только в ответе PUT: представитель из ПИ добавлен в список фирмы этим сохранением. */
+  representativeRemembered?: boolean
 }
 
 /** Машина в общей ПИ: партия и её доля. */
@@ -491,7 +495,11 @@ export interface GroupMember { truckId: string; plate: string; partyId: string; 
 /** Файл машины присоединённой партии: поля файла карточки + машина. */
 export type GroupFile = TruckFile & { truckId: string; plate: string }
 
-export interface DeclarationSaveBody { version: number; data: DeclarationData }
+/**
+ * rememberRepresentative (11.12.2026) — добавить представителя по доверенности из ПИ в список фирмы, если его там нет
+ * (право то же, что на сохранение ПИ); список полон — ПИ сохраняется, в ответе warnings: ['representatives_limit'].
+ */
+export interface DeclarationSaveBody { version: number; data: DeclarationData; rememberRepresentative?: boolean }
 
 export interface KedenDraftMark { kedenId: string; atUtc: string; by: string | null; failedSteps: number | null; flkCount: number | null }
 export const kedenDraftOpenUrl = (kedenId: string): string =>
@@ -620,6 +628,13 @@ export interface AutoTransitSettings {
   workbookTemplate?: ContractTemplateInfo | null
   /** 11.12.2026: представители по доверенности фирмы — список для выбора в ПИ. В PUT: нет поля — не меняется. */
   representatives?: AutoRepresentative[]
+  /**
+   * 11.12.2026: лицо, представляющее ПИ (тип лица, БИН 12 цифр, наименование). Задано — идёт в новые ПИ вместо организации
+   * платформы. В PUT: нет поля — не меняется, null — очищается.
+   */
+  submitterType?: string | null
+  submitterBin?: string | null
+  submitterName?: string | null
 }
 
 export interface ContractTemplateInfo {
