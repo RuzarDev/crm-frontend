@@ -103,6 +103,7 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     Object.assign(auto.driver, a.driver)
     // Локальный черновик, сохранённый до 11.12.2026, представителя не держит — текущий не трогаем.
     if (a.representative) Object.assign(auto.representative, toRepresentative(a.representative))
+    auto.rememberRepresentative = a.rememberRepresentative === true
   }
   const totals = useGoodsTotalsSync(() => draft.goods, () => draft.transit)
   const response = shallowRef<DeclarationResponse | null>(null)
@@ -189,6 +190,8 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
         vehicles: JSON.stringify(mine.vehicles) !== JSON.stringify(was.vehicles) ? mine.vehicles : theirsAuto.vehicles,
         driver: JSON.stringify(mine.driver) !== JSON.stringify(was.driver) ? mine.driver : theirsAuto.driver,
         representative: JSON.stringify(mine.representative) !== JSON.stringify(was.representative) ? mine.representative : theirsAuto.representative,
+        // Флаг «запомнить» остаётся, только если его поставили после отправки (в отправленном его не было).
+        rememberRepresentative: mine.rememberRepresentative === true && was.rememberRepresentative !== true,
       })
     }
     autoSnap.value = theirsAutoJson
@@ -259,9 +262,16 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
     const my = seq
     saving.value = true
     try {
-      const fresh = await saveDeclaration(truckId(), partyId(), { version: cur.version, data: draftToData(sent, extras, sentAuto) })
+      const fresh = await saveDeclaration(truckId(), partyId(), {
+        version: cur.version, data: draftToData(sent, extras, sentAuto),
+        ...(sentAuto.rememberRepresentative ? { rememberRepresentative: true } : {}),
+      })
       if (my !== seq) return true
       message.success(i18n.global.t('broker.autoTransit.td.saved'))
+      // «Запомнить в списке фирмы»: ПИ сохранена, а список не пополнен — говорим почему.
+      if (fresh.warnings?.includes('representatives_limit')) message.warning(i18n.global.t('broker.autoTransit.td.vehicles.representative.limit'), 10)
+      else if (fresh.warnings?.includes('representative_not_remembered')) message.warning(i18n.global.t('broker.autoTransit.td.vehicles.representative.notRemembered'), 10)
+      else if (fresh.representativeRemembered) message.success(i18n.global.t('broker.autoTransit.td.vehicles.representative.remembered'))
       // Правки, сделанные пока шёл запрос, остаются поверх ответа.
       apply(fresh, sent, false, JSON.stringify(sentAuto))
       return true
@@ -339,10 +349,14 @@ export function useTd(truckId: () => string, partyId: () => string): Td {
       ? changedSections(snap, draft).filter((k: SectionKey) => TD_SECTIONS.includes(k) || k === 'containers')
       : []
     if (!autoDirty.value) return own
-    // «Машины и водитель» — на своё место по порядку разделов страницы.
-    const at = TD_SECTIONS.indexOf('vehicles')
-    const before = own.filter((k) => TD_SECTIONS.indexOf(k) >= 0 && TD_SECTIONS.indexOf(k) < at)
-    return [...before, 'vehicles', ...own.filter((k) => !before.includes(k))]
+    // Машины и водитель — раздел «Машины и водитель», представитель по доверенности — «Перевозчики» (11.12.2026);
+    // оба — на своё место по порядку разделов страницы.
+    const was = JSON.parse(autoSnap.value!) as AutoPart
+    const set = new Set<TdSectionKey>(own)
+    if (JSON.stringify(auto.vehicles) !== JSON.stringify(was.vehicles) || JSON.stringify(auto.driver) !== JSON.stringify(was.driver)) set.add('vehicles')
+    if (JSON.stringify(auto.representative) !== JSON.stringify(was.representative) || !!auto.rememberRepresentative !== !!was.rememberRepresentative) set.add('carriers')
+    const order = (k: TdSectionKey) => { const i = TD_SECTIONS.indexOf(k); return i < 0 ? TD_SECTIONS.length : i }
+    return [...set].sort((a, b) => order(a) - order(b))
   })
   const totalsRows = computed(() => totalsMismatch(response.value?.totalsCheck, draft.goods))
   const checks = ref<FieldCheck[]>([])

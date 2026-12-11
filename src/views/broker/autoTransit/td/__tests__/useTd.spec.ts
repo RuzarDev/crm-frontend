@@ -242,6 +242,48 @@ describe('useTd: сверка с сервером 7c905cb', () => {
   })
 })
 
+describe('useTd: представитель по доверенности (11.12.2026, вторая волна)', () => {
+  const rep = { fullName: 'НОВИКОВ ТЕСТ', iin: null, idDoc: null, address: null }
+
+  it('правка представителя — изменён раздел «Перевозчики»; «Запомнить» уходит флагом запроса, а не в data, и сбрасывается', async () => {
+    api.getDeclaration.mockResolvedValue(response())
+    const td = await start()
+    td.auto.representative.fullName = rep.fullName
+    td.auto.rememberRepresentative = true
+    await nextTick()
+    expect(td.dirty.value).toBe(true)
+    expect(td.changed.value).toEqual(['carriers'])
+    api.saveDeclaration.mockResolvedValue({ ...response({ version: 8, data: { ...fullData(), representative: rep } as never }), representativeRemembered: true })
+    expect(await td.save()).toBe(true)
+    const body = api.saveDeclaration.mock.calls[0][2]
+    expect(body.rememberRepresentative).toBe(true)
+    expect(body.data.representative).toEqual(rep)
+    expect('rememberRepresentative' in body.data).toBe(false)
+    await flushPromises()
+    expect(td.auto.rememberRepresentative).toBe(false)
+    expect(td.dirty.value).toBe(false)
+    expect(toast.success).toHaveBeenCalledWith('Представитель добавлен в список фирмы')
+
+    // Без отметки флаг в запрос не попадает.
+    td.auto.representative.address = 'Г. НИГДЕ'
+    await nextTick()
+    api.saveDeclaration.mockResolvedValue(response({ version: 9, data: { ...fullData(), representative: { ...rep, address: 'Г. НИГДЕ' } } as never }))
+    await td.save()
+    expect('rememberRepresentative' in api.saveDeclaration.mock.calls[1][2]).toBe(false)
+  })
+
+  it('список фирмы полон — ПИ сохранена, предупреждение', async () => {
+    api.getDeclaration.mockResolvedValue(response())
+    const td = await start()
+    td.auto.representative.fullName = rep.fullName
+    td.auto.rememberRepresentative = true
+    await nextTick()
+    api.saveDeclaration.mockResolvedValue({ ...response({ version: 8, data: { ...fullData(), representative: rep } as never }), warnings: ['representatives_limit'] })
+    expect(await td.save()).toBe(true)
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('список фирмы заполнен'), 10)
+  })
+})
+
 describe('useTd: машины и водитель (очередь 3)', () => {
   const vehicles = [
     { role: 'tractor', typeCode: '303', regNumber: '123ASD12', countryCode: 'KZ', vin: '-', headIndex: null },

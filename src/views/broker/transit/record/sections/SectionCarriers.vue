@@ -14,8 +14,17 @@ import SectionAddButton from './SectionAddButton.vue'
 import { boxCtl, ctl, grid, ph, str } from './ui'
 
 // Раздел «Перевозчики» (разбор §2.6 d): перевозчик / представитель при транзите. Страна — числовой код ОКСМ.
-const props = defineProps<{ draft: RecordDraft; readonly: boolean }>()
-void props
+// kzBinCheck (авто-транзит, 11.12.2026): у перевозчика из Казахстана (страна 398, KZ или не указана) ИИН/БИН не из 12 цифр —
+// ошибка под полем (сохранение не блокирует): КЕДЕН получил бы такое лицо иностранной организацией без БИН.
+// Слот after — блок под списком перевозчиков (у ПИ авто-транзита — представитель по доверенности).
+const props = defineProps<{ draft: RecordDraft; readonly: boolean; kzBinCheck?: boolean }>()
+const binError = (item: ReestrCarrierInput): string | undefined => {
+  if (!props.kzBinCheck) return undefined
+  const bin = (item.bin ?? '').trim()
+  const country = (item.countryCode ?? '').trim().toUpperCase()
+  if (!bin || (country && country !== '398' && country !== 'KZ') || /^\d{12}$/.test(bin)) return undefined
+  return t('broker.transitRecord.carriers.binKz', { n: bin.length })
+}
 const { t } = useI18n()
 const tp = (key: string) => t(`broker.transitRecord.parties.${key}`)
 
@@ -42,7 +51,7 @@ const newCarrier = (): ReestrCarrierInput => ({
           <ZField :label="tp('subjectType')">
             <ZSelect :value="item.subjectType" :options="subjectTypes" allow-clear :disabled="readonly" :placeholder="ph(readonly, tp('choose'))" :class="boxCtl" data-f="subjectType" @update:value="item.subjectType = str($event)" />
           </ZField>
-          <ZField :label="tp('bin')">
+          <ZField :label="tp('bin')" :error="binError(item)">
             <ZInput :value="item.bin" mono :maxlength="32" :disabled="readonly" :class="ctl" data-f="bin" @update:value="item.bin = str($event)" />
           </ZField>
           <ZField :label="tp('name')" class="sm:col-span-2">
@@ -60,5 +69,6 @@ const newCarrier = (): ReestrCarrierInput => ({
         </div>
       </template>
     </RepeatCards>
+    <slot name="after" />
   </RecordSection>
 </template>

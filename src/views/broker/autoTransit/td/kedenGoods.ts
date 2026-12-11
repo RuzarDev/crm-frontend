@@ -76,6 +76,12 @@ const isSelfPropelledMode = (draft: KedenGoodsSource): boolean => text(draft.tra
 /** Коды ТН ВЭД техники своим ходом и коды «без упаковки / единица» — как в плане черновика КЕДЕН на сервере (DefaultPack). */
 const SELF_PROPELLED = ['8701', '8702', '8703', '8704', '8705', '8711', '8716']
 const UNPACKED_TYPES = new Set(['NE', 'NF', 'NG', 'UN'])
+/**
+ * «Без упаковки» (NE и его разновидности NF, NG): ответ декларантов 11.12.2026 — «если без упаковки, сведения об упаковке
+ * пропускаются»: вид упаковки, вид информации и количество упаковок пустые, «информац об упак» = 0. UN («единица») — не
+ * «без упаковки»: 0, вид UN и количество, как у техники своим ходом.
+ */
+const NO_PACK_TYPES = new Set(['NE', 'NF', 'NG'])
 
 /**
  * Вид упаковки товара: свой (карточка товара) → единственный вид раздела «Упаковка» → по умолчанию, как в плане черновика
@@ -100,6 +106,9 @@ export function kedenGoodsRows(draft: KedenGoodsSource): KedenTable {
     const packs = packQuantityOf(g)
     const inPack = !noPackaging && (places > 0 || packs > 0 || (anyPlaces && isZeroPlaces(g)))
     const kind = inPack ? packageKindOf(g, sectionKind) : ''
+    if (NO_PACK_TYPES.has(kind)) {
+      return [digits(g.tnvedCode), text(g.description), num(g.grossWeightKg), num(g.customsValue), num(g.packagesCount), '', currencyOf(g, draft), '1', '0', '', '']
+    }
     return [
       digits(g.tnvedCode), text(g.description), num(g.grossWeightKg), num(g.customsValue), num(g.packagesCount), kind, currencyOf(g, draft), '1',
       inPack && !UNPACKED_TYPES.has(kind) ? '1' : '0', '0',

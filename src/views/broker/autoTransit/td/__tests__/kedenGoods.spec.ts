@@ -47,7 +47,17 @@ describe('kedenGoodsRows', () => {
     expect(kind(full(), two)).toEqual(['PK', 'USD', '1', '1', '0', '3'])
     expect(kind(full(), [])).toEqual(['PK', 'USD', '1', '1', '0', '3'])
     expect(kind(full({ tnvedCode: '8703239083', packagesCount: 1 }), [])).toEqual(['UN', 'USD', '1', '0', '0', '1'])
-    expect(kind(full({ packageTypeCode: 'NE' }), [])).toEqual(['NE', 'USD', '1', '0', '0', '3'])
+    // 11.12.2026: «единица — UN» — как у техники: «0», вид UN и количество.
+    expect(kind(full({ packageTypeCode: 'un', packageQuantity: 7 }), [])).toEqual(['UN', 'USD', '1', '0', '0', '7'])
+  })
+
+  it('без упаковки (NE, NF, NG): вид упаковки, вид информации и количество упаковок пустые, «информац об упак» = 0', () => {
+    const tail = (g: ReturnType<typeof full>, packages: KedenGoodsSource['packages'] = []) => kedenGoodsRows(src([g], { packages })).rows[0]!.slice(4, 11)
+    expect(tail(full({ packageTypeCode: 'NE' }))).toEqual(['3', '', 'USD', '1', '0', '', ''])
+    expect(tail(full({ packageTypeCode: 'ne', packageQuantity: 5 }))).toEqual(['3', '', 'USD', '1', '0', '', ''])
+    expect(tail(full({ packageTypeCode: 'NF' }))).toEqual(['3', '', 'USD', '1', '0', '', ''])
+    // «Без упаковки» задано в разделе «Упаковка», у товара своего вида нет.
+    expect(tail(full(), [{ packagingInfoKindCode: null, packageTypeCode: 'NE', packageCount: null, description: null }])).toEqual(['3', '', 'USD', '1', '0', '', ''])
   })
 
   it('вид транспорта 90: информация об упаковке 0, вид и количество упаковок пустые, места остаются', () => {

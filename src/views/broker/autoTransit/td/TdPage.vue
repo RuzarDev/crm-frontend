@@ -38,6 +38,7 @@ import FieldChecksPanel from './FieldChecksPanel.vue'
 import { checkViews } from './fieldChecks'
 import { partsHints } from './partsCheck'
 import { groupGoodsByCode, groupPreview } from './goodsGroup'
+import TdRepresentative from './TdRepresentative.vue'
 import TdSectionVehicles from './TdSectionVehicles.vue'
 import { TD_SECTIONS, copyWouldReplace, dataExtras, dataToAuto, dataToDraft, draftToData, distributePlacesByWeight, singleGoodsCurrency, missingLabel, missingSection, missingTarget, parseMissingKey, partyTotalsEmpty, type TdSectionKey, type TotalsRow } from './tdModel'
 import { useTd } from './useTd'
@@ -50,6 +51,8 @@ import { useTd } from './useTd'
 // Очередь 3 (спека 2026-11-25): форма «ПИ / ТД»; вместо ЖД «Транспорт» — «Машины и водитель» (TdSectionVehicles);
 // этап 4 (спека 2026-11-26): «Пломбы» (средства идентификации) вернулись, кнопка «Товары для КЕДЕН» (KedenGoodsModal);
 // плашка расхождения итогов товаров и партии (totalsCheck, без округления).
+// 11.12.2026 (вторая волна): представитель по доверенности — в «Перевозчиках» под перевозчиком (TdRepresentative), у
+// перевозчика из Казахстана проверяется длина ИИН/БИН (ошибка под полем и строка «Не заполнено», сохранение не блокирует).
 // Этап 3 (спека 2026-11-25-auto-transit-docs): меню «Документы» — опись документов ТД и заготовка акта осмотра (.docx)
 // из сохранённой ПИ; при черновике или несохранённых правках пункты выключены с подсказкой «Сначала сохраните ПИ».
 // Этап 3б: третий пункт — договор экспедиции из шаблона фирмы; шаблона нет — 409 contract_template_missing, тост с подсказкой.
@@ -200,6 +203,7 @@ function labelOf(m: DeclarationMissing): string {
     const f = `${T}.missing.vehicleField.${String(params.field ?? '')}`
     return t(`${T}.missing.vehicleItem`, { n: params.n as number, field: te(f) ? t(f) : String(params.field ?? '') })
   }
+  if (key === 'carrierBin') return t(`${T}.missing.carrierBin`, { n: params.n as number })
   if (key === 'doc44Item') {
     const f = `${T}.missing.doc44Field.${String(params.field ?? '')}`
     return t(`${T}.missing.doc44Item`, { n: params.n as number, field: te(f) ? t(f) : String(params.field ?? '') })
@@ -869,7 +873,11 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
           <div class="flex min-w-0 flex-col gap-[18px]" data-td-sections>
             <TdSectionMain :draft="draft" :readonly="readOnly" :checks="checks" />
             <SectionOrganizations :draft="draft" :readonly="readOnly" :checks="checks" />
-            <SectionCarriers :draft="draft" :readonly="readOnly" />
+            <SectionCarriers :draft="draft" :readonly="readOnly" kz-bin-check>
+              <template #after>
+                <TdRepresentative :auto="auto" :readonly="readOnly" :reload-key="response.version" />
+              </template>
+            </SectionCarriers>
             <TdSectionVehicles :auto="auto" :readonly="readOnly" />
             <SectionSeals :draft="draft" :readonly="readOnly" />
             <SectionGoods :draft="draft" :readonly="readOnly" workbook pack-fields>
