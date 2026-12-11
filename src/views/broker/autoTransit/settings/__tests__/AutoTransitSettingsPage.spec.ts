@@ -271,7 +271,8 @@ describe('AutoTransitSettingsPage', () => {
     api.getSettings.mockResolvedValue({ ...DEFAULTS(), submitterType: 'ЮЛ', submitterBin: '000000000123', submitterName: 'ТОО ПОДАЮЩЕЕ ЛИЦО' })
     await mountAs(['autotransit.read', 'autotransit.manage'])
     const block = w.get('[data-submitter]')
-    expect(block.text()).toContain('Лицо, представляющее ПИ')
+    expect(block.text()).toContain('Фирма, от имени которой подаётся авто-транзит')
+    expect(block.text()).toContain('опись, акт осмотра, договор экспедиции')
     expect((block.get('[data-f="submitterBin"]').element as HTMLInputElement).value).toBe('000000000123')
     expect((block.get('[data-f="submitterName"]').element as HTMLInputElement).value).toBe('ТОО ПОДАЮЩЕЕ ЛИЦО')
 
@@ -288,6 +289,38 @@ describe('AutoTransitSettingsPage', () => {
     await flushPromises()
     const body = api.saveSettings.mock.calls[0]![0] as AutoTransitSettings
     expect([body.submitterType, body.submitterBin, body.submitterName]).toEqual(['ЮЛ', '000000000456', null])
+  })
+
+  it('фирма авто-транзита: полные реквизиты показываются и уходят в PUT; реквизиты без БИН и наименования не сохраняются', async () => {
+    api.getSettings.mockResolvedValue({ ...DEFAULTS(), submitterBin: '000000000123', submitterName: 'ТОО ФИРМА', submitterBank: 'АО «Банк фирмы»', submitterIik: 'KZ000000000000000123' })
+    await mountAs(['autotransit.read', 'autotransit.manage'])
+    const block = w.get('[data-submitter]')
+    for (const label of ['Краткое наименование', 'Юридический адрес', 'Телефон', 'Электронная почта', 'ФИО директора', 'Банк', 'ИИК', 'БИК'])
+      expect(block.text()).toContain(label)
+    expect((block.get('[data-f="submitterBank"]').element as HTMLInputElement).value).toBe('АО «Банк фирмы»')
+
+    await block.get('[data-f="submitterAddress"]').setValue(' г. Фирменный, 2 ')
+    await block.get('[data-f="submitterDirector"]').setValue('ФИРМОВ Ф. Ф.')
+    await block.get('[data-f="submitterBik"]').setValue('FIRMKZKA')
+    await block.get('[data-f="submitterIik"]').setValue('')
+    api.saveSettings.mockResolvedValue({ ...DEFAULTS(), submitterBin: '000000000123', submitterName: 'ТОО ФИРМА' })
+    await w.get('[data-settings-form]').trigger('submit')
+    await flushPromises()
+    const body = api.saveSettings.mock.calls[0]![0] as AutoTransitSettings
+    expect(body).toMatchObject({
+      submitterBin: '000000000123', submitterName: 'ТОО ФИРМА', submitterShortName: null, submitterAddress: 'г. Фирменный, 2', submitterPhone: null,
+      submitterEmail: null, submitterDirector: 'ФИРМОВ Ф. Ф.', submitterBank: 'АО «Банк фирмы»', submitterIik: null, submitterBik: 'FIRMKZKA',
+    })
+
+    // Одни реквизиты без БИН и наименования: сервер счёл бы блок пустым — не сохраняем, просим указать фирму.
+    api.saveSettings.mockClear()
+    await block.get('[data-f="submitterBin"]').setValue('')
+    await block.get('[data-f="submitterName"]').setValue('')
+    await block.get('[data-f="submitterBank"]').setValue('АО «Банк»')
+    await w.get('[data-settings-form]').trigger('submit')
+    await flushPromises()
+    expect(api.saveSettings).not.toHaveBeenCalled()
+    expect(block.text()).toContain('Укажите БИН или наименование фирмы')
   })
 
   it('представители: добавить, проверить ИИН, сохранить списком; пустая строка не отправляется', async () => {

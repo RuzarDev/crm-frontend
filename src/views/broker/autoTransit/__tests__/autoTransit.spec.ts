@@ -199,10 +199,10 @@ describe('autoTransit: переводы', () => {
     // «Инвойс», «Журнал», «Валюта», «Брутто, кг» (задача 9), «Файл» (кнопка «+ файл» партии); очередь 3 — заголовок
     // настроек «Авто-транзит», вид файла «Инвойс», «Брутто, кг» в плашке итогов; этап 2 — «Брутто, кг», «Валюта»,
     // «инвойс» в сверке документов и «Инвойс» на странице ссылки загрузки; аудит 30.11 — «Декларант» в плашке сторон,
-    // «Валюта» в столбцах окна «Товары для КЕДЕН».
+    // «Валюта» в столбцах окна «Товары для КЕДЕН»; 11.12 — «Телефон» и «Банк» в реквизитах фирмы авто-транзита.
     expect(same(k).sort()).toEqual([
       'file.kind.invoice', 'journal.title', 'list.parties.one', 'list.title', 'party.addFile', 'party.fields.currency', 'party.fields.grossKg',
-      'party.invoice', 'settings.fileKinds.invoice', 'settings.title', 'stage.declaration', 'td.checks.source.invoice', 'td.fromDocs.check.grossKg',
+      'party.invoice', 'settings.fileKinds.invoice', 'settings.submitterBank', 'settings.submitterPhone', 'settings.title', 'stage.declaration', 'td.checks.source.invoice', 'td.fromDocs.check.grossKg',
       'td.fromDocs.fields.organizations_declarant', 'td.missing.goodsField.currency', 'td.fromDocs.fields.transit_docCurrencyCode', 'td.fromDocs.slot.invoice', 'td.kedenGoods.column.currency', 'td.totals.grossKg', 'uploadLink.kinds.invoice',
     ].sort())
     expect(same(e)).toEqual([])

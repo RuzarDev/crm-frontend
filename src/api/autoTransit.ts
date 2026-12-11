@@ -629,12 +629,21 @@ export interface AutoTransitSettings {
   /** 11.12.2026: представители по доверенности фирмы — список для выбора в ПИ. В PUT: нет поля — не меняется. */
   representatives?: AutoRepresentative[]
   /**
-   * 11.12.2026: лицо, представляющее ПИ (тип лица, БИН 12 цифр, наименование). Задано — идёт в новые ПИ вместо организации
-   * платформы. В PUT: нет поля — не меняется, null — очищается.
+   * 11.12.2026: фирма, от имени которой идёт авто-транзит (тип лица, БИН 12 цифр, наименование и остальные реквизиты).
+   * Задана (БИН или наименование) — целиком идёт в новые ПИ (подающее лицо и декларант) и в документы (опись, акт осмотра,
+   * договор экспедиции) вместо организации платформы. В PUT: нет поля — не меняется, null — очищается.
    */
   submitterType?: string | null
   submitterBin?: string | null
   submitterName?: string | null
+  submitterShortName?: string | null
+  submitterAddress?: string | null
+  submitterPhone?: string | null
+  submitterEmail?: string | null
+  submitterDirector?: string | null
+  submitterBank?: string | null
+  submitterIik?: string | null
+  submitterBik?: string | null
 }
 
 export interface ContractTemplateInfo {
