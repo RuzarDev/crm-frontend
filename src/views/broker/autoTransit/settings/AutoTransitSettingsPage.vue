@@ -45,6 +45,19 @@ const contractKeys = ref<string[]>([])
 // 11.12.2026: шаблон «Книги документов» (.xlsx) — так же отдельно от формы.
 const workbook = ref<ContractTemplateInfo | null>(null)
 
+/** Остальные реквизиты фирмы авто-транзита: поле, предел длины (как у организации платформы на сервере), вид ввода. */
+type FirmTextKey = 'submitterShortName' | 'submitterAddress' | 'submitterPhone' | 'submitterEmail' | 'submitterDirector' | 'submitterBank' | 'submitterIik' | 'submitterBik'
+const FIRM_TEXT: { key: FirmTextKey; max: number; wide?: boolean; mono?: boolean; inputmode?: 'tel' | 'email' }[] = [
+  { key: 'submitterShortName', max: 200 },
+  { key: 'submitterAddress', max: 500, wide: true },
+  { key: 'submitterPhone', max: 50, inputmode: 'tel' },
+  { key: 'submitterEmail', max: 200, inputmode: 'email' },
+  { key: 'submitterDirector', max: 200 },
+  { key: 'submitterBank', max: 200 },
+  { key: 'submitterIik', max: 40, mono: true },
+  { key: 'submitterBik', max: 20, mono: true },
+]
+
 const normalize = (s: AutoTransitSettings): AutoTransitSettings => ({
   guaranteeTypeCode: s.guaranteeTypeCode ?? null,
   guaranteeBasisCode: s.guaranteeBasisCode ?? null,
@@ -55,10 +68,12 @@ const normalize = (s: AutoTransitSettings): AutoTransitSettings => ({
   representatives: (Array.isArray(s.representatives) ? s.representatives : []).map((r) => ({
     fullName: r.fullName ?? '', iin: r.iin ?? '', idDoc: r.idDoc ?? '', address: r.address ?? '',
   })),
-  // 11.12.2026: лицо, представляющее ПИ («пока постоянно будем подаваться от UG»); пусто — организация платформы.
+  // 11.12.2026: фирма, от имени которой идёт авто-транзит («пока постоянно будем подаваться от UG»): подающее лицо и
+  // декларант новых ПИ, опись, акт, договор. Пусто — организация платформы.
   submitterType: s.submitterType ?? null,
   submitterBin: s.submitterBin ?? null,
   submitterName: s.submitterName ?? null,
+  ...Object.fromEntries(FIRM_TEXT.map((f) => [f.key, s[f.key] ?? null])),
 })
 const apply = (s: AutoTransitSettings) => {
   if (s.workbookTemplate !== undefined) workbook.value = s.workbookTemplate ?? null
@@ -93,6 +108,7 @@ const body = (d: AutoTransitSettings): AutoTransitSettings => ({
   submitterType: trimOrNull(d.submitterType),
   submitterBin: trimOrNull(d.submitterBin),
   submitterName: trimOrNull(d.submitterName),
+  ...Object.fromEntries(FIRM_TEXT.map((f) => [f.key, trimOrNull(d[f.key])])),
 })
 const reps = (d: AutoTransitSettings): AutoRepresentative[] => d.representatives ?? []
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== saved.value)
@@ -136,6 +152,8 @@ const validate = (d: AutoTransitSettings): Record<string, string> => {
   })
   const bin = d.submitterBin?.trim() ?? ''
   if (bin && !/^\d{12}$/.test(bin)) e.submitterBin = t(`${S}.submitterBinInvalid`, { n: bin.length })
+  // Фирму задаёт БИН или наименование: одни реквизиты без них сервер считает пустым блоком (пошла бы организация платформы).
+  if (!bin && !d.submitterName?.trim() && FIRM_TEXT.some((f) => d[f.key]?.trim())) e.submitterName = t(`${S}.submitterNameRequired`)
   reps(d).forEach((r, i) => {
     const any = [r.fullName, r.iin, r.idDoc, r.address].some((v) => v && v.trim())
     if (any && !r.fullName?.trim()) e[`representatives.${i}.fullName`] = t(`${S}.repNameRequired`)
@@ -383,6 +401,9 @@ const deleteBtn = 'inline-flex size-9 shrink-0 cursor-pointer items-center justi
           </ZField>
           <ZField :label="t(`${S}.submitterName`)" :error="errors.submitterName">
             <ZInput :value="draft.submitterName" :maxlength="500" :disabled="!canEdit" class="max-sm:h-11" data-f="submitterName" @update:value="draft.submitterName = str($event)" />
+          </ZField>
+          <ZField v-for="f in FIRM_TEXT" :key="f.key" :label="t(`${S}.${f.key}`)" :error="errors[f.key]" :class="f.wide ? 'sm:col-span-2' : ''">
+            <ZInput :value="draft[f.key]" :mono="f.mono" :inputmode="f.inputmode" :maxlength="f.max" :disabled="!canEdit" class="max-sm:h-11" :data-f="f.key" @update:value="draft[f.key] = str($event)" />
           </ZField>
         </div>
       </section>
