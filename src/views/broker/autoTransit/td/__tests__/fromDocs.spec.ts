@@ -211,6 +211,8 @@ describe('fromDocs: выбор файлов и ошибки', () => {
     // Excel и Word «Прочее» (09.12, реальные пакеты: инвойс в .xlsx) тоже распознаются; архив — нет
     expect(recognizedFile(f('x', { kind: 'other', fileName: 'invoice.XLSX' }))).toBe(true)
     expect(recognizedFile(f('x', { kind: 'other', fileName: 'notes.docx' }))).toBe(true)
+    // старый Word (14.12: 4 CMR из 55 реальных файлов были .doc)
+    expect(recognizedFile(f('x', { kind: 'other', fileName: 'CMR.DOC' }))).toBe(true)
     expect(recognizedFile(f('x', { kind: 'other', fileName: 'docs.zip' }))).toBe(false)
     // всё распознаваемое отмечено: фото КПП с камеры сохраняется как «Прочее» (09.12)
     expect(defaultSelected([combined, photo, f('e', { kind: 'driverPassport' })])).toEqual(['m', 'p', 'e'])
