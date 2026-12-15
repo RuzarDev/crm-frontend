@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PhBookmarkSimple, PhDownloadSimple, PhFile } from '@phosphor-icons/vue'
+import { PhBookmarkSimple, PhDownloadSimple, PhFile, PhScissors } from '@phosphor-icons/vue'
+import FileSplitModal from '@/components/fileSplit/FileSplitModal.vue'
+import { isPdfName, type SplitPartBody } from '@/components/fileSplit/fileSplit'
+import { DOC_CHECKLIST } from '@/views/client/docKinds'
+import { BORDER_SCAN_KINDS } from './borderKinds'
+import type { CasePerms } from './casePermissions'
+import type { CaseActions } from './useCaseActions'
 import ZDrawer from '@/components/z/ZDrawer.vue'
 import { import40Api, type Import40FileDto } from '@/api/import40'
 import { saveBlob } from '@/ui/download'
@@ -15,7 +21,7 @@ import FileTranslateButton from '@/views/preBorder/FileTranslateButton.vue'
 import { canTranslate, injectCaseTranslations } from '@/views/preBorder/translate'
 
 // «Все файлы» заявки по разделам: имя, размер, кто загрузил, когда; скачивание каждого.
-const props = defineProps<{ open: boolean; caseId: string; files: Import40FileDto[] }>()
+const props = defineProps<{ open: boolean; caseId: string; files: Import40FileDto[]; perms?: CasePerms; actions?: CaseActions }>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const { t } = useI18n()
 
@@ -56,6 +62,33 @@ const saveToRegistry = async (fields: RegistryFields) => {
   message.success(t('clientRegistry.toRegistry.saved'))
 }
 
+// «Разделить на документы» (15.12.2026): общий PDF — документы клиента, «Пакет для ДТ» (загружен через «Из документов») и сканы
+// с границы. Права — как на сервере: документы и пакет — админ, декларант, РОП; сканы — те, кто их грузит.
+const canSplit = (f: Import40FileDto) => {
+  const p = props.perms
+  if (!p || !props.actions || f.splitFromFileId || !isPdfName(f.originalFileName)) return false
+  if (p.isAdmin) return ['documents', 'extraction-batch', 'border-scans'].includes(f.section)
+  if (f.section === 'documents' || f.section === 'extraction-batch') return p.canManageDeclarations
+  return f.section === 'border-scans' && p.canBorderScans
+}
+const splitOpen = ref(false)
+const splitTarget = ref<Import40FileDto | null>(null)
+const openSplit = (f: Import40FileDto) => {
+  splitTarget.value = f
+  splitOpen.value = true
+}
+const splitKinds = computed(() => splitTarget.value?.section === 'border-scans'
+  ? BORDER_SCAN_KINDS.map((k) => ({ value: k, label: t(`broker.case.border.scanKind.${k}`) }))
+  : [...DOC_CHECKLIST.map((d) => d.key), 'other'].map((k) => ({ value: k, label: t(`client.docKind.${k}.name`) })))
+const splitLoadPdf = () => import40Api.downloadFile(props.caseId, splitTarget.value!.id)
+const splitPropose = () => import40Api.splitProposal(props.caseId, splitTarget.value!.id)
+const splitApply = async (parts: SplitPartBody[]) => {
+  const ok = await props.actions!.mutate(`file-split:${splitTarget.value!.id}`,
+    () => import40Api.splitFile(props.caseId, splitTarget.value!.id, parts))
+  if (ok) message.success(t('fileSplit.done', { n: parts.length }))
+  return ok
+}
+
 const translations = injectCaseTranslations()
 const iconBtn = 'inline-flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-field border-0 bg-transparent p-0 text-ink-3 outline-hidden hover:bg-sunken hover:text-ink focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-45 max-sm:size-11'
 </script>
@@ -73,7 +106,7 @@ const iconBtn = 'inline-flex size-[30px] shrink-0 cursor-pointer items-center ju
             <PhFile :size="16" class="shrink-0 text-ink-3" aria-hidden="true" />
             <div class="min-w-0 flex-1">
               <div class="truncate text-sm font-medium text-ink" :title="f.originalFileName">{{ f.originalFileName }}</div>
-              <div class="text-xs tabular-nums text-muted">{{ [formatFileSize(f.sizeBytes, t), who(f), formatStamp(f.createdAtUtc)].filter(Boolean).join(' · ') }}</div>
+              <div class="text-xs tabular-nums text-muted">{{ [formatFileSize(f.sizeBytes, t), who(f), formatStamp(f.createdAtUtc), f.splitPages ? t('broker.autoTransit.file.splitPart', { pages: f.splitPages }) : ''].filter(Boolean).join(' · ') }}</div>
             </div>
             <button
               type="button"
@@ -86,6 +119,18 @@ const iconBtn = 'inline-flex size-[30px] shrink-0 cursor-pointer items-center ju
               @click="download(f)"
             >
               <PhDownloadSimple :size="16" aria-hidden="true" />
+            </button>
+            <button
+              v-if="canSplit(f)"
+              type="button"
+              :class="iconBtn"
+              :disabled="actions?.busy()"
+              :aria-label="`${t('fileSplit.action')}: ${f.originalFileName}`"
+              :title="t('fileSplit.action')"
+              data-file-split
+              @click="openSplit(f)"
+            >
+              <PhScissors :size="16" aria-hidden="true" />
             </button>
             <FileTranslateButton
               v-if="canTranslate(f)"
@@ -111,6 +156,14 @@ const iconBtn = 'inline-flex size-[30px] shrink-0 cursor-pointer items-center ju
         </ul>
       </section>
     </div>
+    <FileSplitModal
+      v-model:open="splitOpen"
+      :file-name="splitTarget?.originalFileName ?? ''"
+      :kinds="splitKinds"
+      :load-pdf="splitLoadPdf"
+      :propose="splitPropose"
+      :apply="splitApply"
+    />
     <RegistryDocModal v-model:open="saveOpen" mode="fromFile" :initial="saveInitial" :file-name="saveFile?.originalFileName ?? ''" :save="saveToRegistry" />
   </ZDrawer>
 </template>

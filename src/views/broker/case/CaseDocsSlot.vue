@@ -140,7 +140,7 @@ const remove = async (f: Import40FileDto) => {
 // РОП (CanManageDeclarations); сканы с границы — те, кто их грузит. Исходный файл остаётся.
 const canSplit = computed(() => props.ctx.perms.isAdmin
   || (props.section === 'documents' ? props.ctx.perms.canManageDeclarations : props.section === 'border-scans' && props.ctx.perms.canBorderScans))
-const splittable = (f: Import40FileDto) => canSplit.value && isPdfName(f.originalFileName)
+const splittable = (f: Import40FileDto) => canSplit.value && !f.splitFromFileId && isPdfName(f.originalFileName)
 const splitOpen = ref(false)
 const splitTarget = ref<Import40FileDto | null>(null)
 const openSplit = (f: Import40FileDto) => {

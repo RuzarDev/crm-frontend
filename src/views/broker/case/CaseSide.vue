@@ -135,7 +135,7 @@ const link = 'ml-auto inline-flex min-h-8 cursor-pointer items-center rounded-fi
       </ol>
     </section>
 
-    <CaseFilesDrawer v-model:open="filesOpen" :case-id="kase.id" :files="files" />
+    <CaseFilesDrawer v-model:open="filesOpen" :case-id="kase.id" :files="files" :perms="perms" :actions="actions" />
     <CaseHistoryDrawer v-model:open="historyOpen" :logs="kase.logs ?? []" />
   </aside>
 </template>

@@ -799,6 +799,8 @@ export type Import40FileSection =
   | 'declaration-stamp'
   | 'border-scans'
   | 'loading-photos'
+  /** «Пакет для ДТ»: файлы, загруженные декларантом через «Из документов». */
+  | 'extraction-batch'
 
 export interface Import40FileDto {
   id: string
