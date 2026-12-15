@@ -33,7 +33,7 @@ const stampable = computed(() => props.file.kind === 'invoice' || props.file.kin
 const viaLink = computed(() => props.file.uploadedVia === 'link')
 const returnable = computed(() => !!props.canReturn && viaLink.value)
 const returnedTitle = computed(() => t('broker.autoTransit.file.returnedTitle', { reason: props.file.returnReason?.trim() || '—' }))
-const splittable = computed(() => !!props.canSplit && !props.file.returned && isPdfName(props.file.fileName))
+const splittable = computed(() => !!props.canSplit && !props.file.returned && !props.file.splitFromFileId && isPdfName(props.file.fileName))
 const hasMenu = computed(() => props.canPatch || props.canDelete || returnable.value || splittable.value)
 const splitTitle = computed(() => props.file.splitPages ? t('broker.autoTransit.file.splitPart', { pages: props.file.splitPages }) : '')
 // Глаз и галочка — как на деле (решение 32): файл партии виден по признаку, общий документ машины — только CMR,
