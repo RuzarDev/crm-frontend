@@ -22,6 +22,7 @@ import StageRail from './StageRail.vue'
 import PiModal from './PiModal.vue'
 import JoinPiModal from './JoinPiModal.vue'
 import ReturnFileModal from './ReturnFileModal.vue'
+import FileSplitModal from '@/components/fileSplit/FileSplitModal.vue'
 import TdModal from './TdModal.vue'
 import TruckEditModal from './TruckEditModal.vue'
 import TruckFiles from './TruckFiles.vue'
@@ -36,6 +37,9 @@ import { currentBlockers, missingFiles, railCells, rights as rightsOf } from './
 // журнал. ≥ 1024 px — две колонки; уже — одна (что мешает, этапы, партии, документы, журнал), главная кнопка —
 // липкая снизу. Права и состояния — truckView.rights; данные и правки — useTruck; окна и тосты — useTruckActions.
 const { t } = useI18n()
+// Виды файла для «Разделить на документы» — как в меню файла.
+const splitKinds = (['invoice', 'packingList', 'cmr', 'driverPassport', 'vehiclePassport', 'td', 'warehouseReceipt', 'other'] as const)
+  .map((k) => ({ value: k, label: t(`broker.autoTransit.file.kind.${k}`) }))
 const route = useRoute()
 const id = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''))
 
@@ -176,6 +180,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnloa
                 @patch-file="a.patchFile"
                 @remove-file="a.removeFile"
                 @return-file="a.openReturn"
+                @split-file="a.openSplit"
                 @upload="a.uploadToParty"
                 @join="a.openJoin"
                 @leave="a.leavePi"
@@ -201,6 +206,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnloa
               @patch="a.patchFile"
               @remove="a.removeFile"
               @return="a.openReturn"
+              @split="a.openSplit"
               @retry="s.retryUpload"
               @retry-all="s.retryAllUploads"
               @drop-upload="s.removeUpload"
@@ -219,6 +225,14 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnloa
       <PiModal v-model:open="a.piOpen.value" :party="a.piParty.value" :save="a.savePi" />
       <JoinPiModal v-model:open="a.joinOpen.value" :truck-id="card.id" :party="a.joinParty.value" :save="a.saveJoin" />
       <ReturnFileModal v-model:open="a.returnOpen.value" :file="a.returnTarget.value" :save="a.saveReturn" />
+      <FileSplitModal
+        v-model:open="a.splitOpen.value"
+        :file-name="a.splitTarget.value?.fileName ?? ''"
+        :kinds="splitKinds"
+        :load-pdf="a.splitLoadPdf"
+        :propose="a.splitPropose"
+        :apply="a.splitApply"
+      />
       <TdModal v-model:open="a.tdOpen.value" :party="a.tdParty.value" :save="(body) => s.setTd(a.tdParty.value!.id, body)" />
       <LinksModal
         v-if="rights.anyLinks"

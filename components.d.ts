@@ -20,6 +20,7 @@ declare module 'vue' {
     CustomsPostOption: typeof import('./src/components/customsPost/CustomsPostOption.vue')['default']
     Doc44List: typeof import('./src/components/broker/Doc44List.vue')['default']
     ExtractionReviewModal: typeof import('./src/components/ExtractionReviewModal.vue')['default']
+    FileSplitModal: typeof import('./src/components/fileSplit/FileSplitModal.vue')['default']
     FilterChip: typeof import('./src/components/broker/FilterChip.vue')['default']
     ImportInvoiceButton: typeof import('./src/components/ImportInvoiceButton.vue')['default']
     KatoField: typeof import('./src/components/broker/KatoField.vue')['default']

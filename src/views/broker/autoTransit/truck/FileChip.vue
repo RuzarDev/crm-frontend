@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { PhArrowUUpLeft, PhDotsThreeVertical, PhEye, PhFileText, PhLink, PhSealCheck } from '@phosphor-icons/vue'
 import ZDropdown, { type ZDropdownItem } from '@/components/z/ZDropdown.vue'
 import type { FileKind, FilePatch, Party, TruckFile } from '@/api/autoTransit'
+import { isPdfName } from '@/components/fileSplit/fileSplit'
 import { recipientSees, truckLevelHidden } from './truckView'
 
 // Файл машины или партии: имя и вид, клик — скачать (blob с входом). Меню (граница или декларант): вид, партия /
@@ -15,10 +16,13 @@ const props = defineProps<{
   canDelete: boolean
   /** «Вернуть с причиной» (очередь 3) — у файла, присланного по ссылке; граница или декларант. */
   canReturn?: boolean
+  /** «Разделить на документы» (15.12.2026) — у PDF; те же права, что у загрузки. */
+  canSplit?: boolean
   busy?: boolean
 }>()
 const emit = defineEmits<{
   download: [file: TruckFile]; patch: [file: TruckFile, patch: FilePatch]; remove: [file: TruckFile]; return: [file: TruckFile]
+  split: [file: TruckFile]
 }>()
 const { t } = useI18n()
 
@@ -29,7 +33,9 @@ const stampable = computed(() => props.file.kind === 'invoice' || props.file.kin
 const viaLink = computed(() => props.file.uploadedVia === 'link')
 const returnable = computed(() => !!props.canReturn && viaLink.value)
 const returnedTitle = computed(() => t('broker.autoTransit.file.returnedTitle', { reason: props.file.returnReason?.trim() || '—' }))
-const hasMenu = computed(() => props.canPatch || props.canDelete || returnable.value)
+const splittable = computed(() => !!props.canSplit && !props.file.returned && isPdfName(props.file.fileName))
+const hasMenu = computed(() => props.canPatch || props.canDelete || returnable.value || splittable.value)
+const splitTitle = computed(() => props.file.splitPages ? t('broker.autoTransit.file.splitPart', { pages: props.file.splitPages }) : '')
 // Глаз и галочка — как на деле (решение 32): файл партии виден по признаку, общий документ машины — только CMR,
 // и тогда всем получателям машины. Общий не-CMR получатели не видят: пункт выключен с подсказкой «перенесите в партию».
 const sees = computed(() => recipientSees(props.file))
@@ -50,6 +56,7 @@ const items = computed<ZDropdownItem[]>(() => {
       ? { key: 'visible', label: t('broker.autoTransit.file.visible'), disabled: true, hint: t('broker.autoTransit.file.truckLevelHidden'), divider: !stampable.value }
       : { key: 'visible', label: visibleText.value, checked: sees.value, divider: !stampable.value })
   }
+  if (splittable.value) out.push({ key: 'split', label: t('fileSplit.action'), divider: out.length > 0 })
   if (returnable.value) {
     out.push({ key: 'return', label: t(props.file.returned ? 'broker.autoTransit.file.returnEdit' : 'broker.autoTransit.file.return'), divider: out.length > 0 })
   }
@@ -62,6 +69,7 @@ const onSelect = (key: string) => {
   const f = props.file
   if (key === 'delete') return emit('remove', f)
   if (key === 'return') return emit('return', f)
+  if (key === 'split') return emit('split', f)
   if (key === 'stamped') return emit('patch', f, { stamped: !f.stamped })
   if (key === 'visible') {
     if (lockedHidden.value) return
@@ -87,7 +95,7 @@ const onSelect = (key: string) => {
     <button
       type="button"
       class="flex min-h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-row border-0 bg-transparent py-1 pr-2 pl-2.5 font-sans text-xs text-ink-2 outline-hidden hover:text-ink focus-visible:shadow-focus max-sm:min-h-11"
-      :title="file.fileName"
+      :title="splitTitle ? `${file.fileName} · ${splitTitle}` : file.fileName"
       :aria-label="t('broker.autoTransit.file.download', { name: file.fileName })"
       data-file-download
       @click="emit('download', file)"

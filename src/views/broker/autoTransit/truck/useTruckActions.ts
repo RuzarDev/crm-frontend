@@ -1,7 +1,8 @@
+import type { SplitPartBody } from '@/components/fileSplit/fileSplit'
 import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { blobErrorCode, downloadBlob, fileUrl, zipUrl, type FileKind, type FilePatch, type Party, type TruckCard, type TruckFile } from '@/api/autoTransit'
+import { blobErrorCode, downloadBlob, fileUrl, splitProposal, zipUrl, type FileKind, type FilePatch, type Party, type TruckCard, type TruckFile } from '@/api/autoTransit'
 import { confirmState, useConfirm } from '@/ui/confirm'
 import { saveBlob } from '@/ui/download'
 import { message } from '@/ui/message'
@@ -322,6 +323,20 @@ export function useTruckActions(s: TruckState, id: () => string) {
     if (res.ok) message.success(t(`${F}.returnedToast`))
     return res
   }
+  // «Разделить на документы» (15.12.2026): общий PDF клиента → отдельные файлы с видом и кодом гр.44 в имени.
+  const splitOpen = ref(false)
+  const splitTarget = ref<TruckFile | null>(null)
+  const openSplit = (f: TruckFile) => {
+    splitTarget.value = f
+    splitOpen.value = true
+  }
+  const splitLoadPdf = async () => (await downloadBlob(fileUrl(id(), splitTarget.value!.id), splitTarget.value!.fileName)).blob
+  const splitPropose = () => splitProposal(id(), splitTarget.value!.id)
+  const splitApply = async (parts: SplitPartBody[]) => {
+    const res = await s.splitFile(splitTarget.value!.id, parts)
+    if (res.ok) message.success(t('fileSplit.done', { n: parts.length }))
+    return res.ok
+  }
   const upload = (files: File[]) => s.upload(files, {})
   /** Загрузка прямо в партию (пунктирный чип «нет …» или «+ файл» в карточке партии) — через ту же очередь. */
   const uploadToParty = (p: Party, files: File[], kind: FileKind, stamped = false) =>
@@ -335,6 +350,7 @@ export function useTruckActions(s: TruckState, id: () => string) {
     newParty, editParty, removeParty, submit, unsubmit, openTd,
     zipping, download, downloadZip, patchFile, removeFile, upload, uploadToParty, parties,
     returnOpen, returnTarget, openReturn, saveReturn,
+    splitOpen, splitTarget, openSplit, splitLoadPdf, splitPropose, splitApply,
     joinOpen, joinParty, openJoin, saveJoin, leavePi,
   }
 }
