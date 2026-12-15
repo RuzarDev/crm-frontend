@@ -42,6 +42,7 @@ const emit = defineEmits<{
   patchFile: [file: TruckFile, patch: FilePatch]
   removeFile: [file: TruckFile]
   returnFile: [file: TruckFile]
+  splitFile: [file: TruckFile]
   upload: [party: Party, files: File[], kind: FileKind, stamped: boolean]
   join: [party: Party]
   leave: [party: Party]
@@ -225,11 +226,13 @@ const missingUploadable = (code: string) => props.rights.upload && !!MISSING_UPL
           :can-patch="rights.patchFile"
           :can-delete="rights.deleteFile"
           :can-return="rights.returnFile"
+          :can-split="rights.upload"
           :busy="busy"
           @download="emit('download', $event)"
           @patch="(file, patch) => emit('patchFile', file, patch)"
           @remove="emit('removeFile', $event)"
           @return="emit('returnFile', $event)"
+          @split="emit('splitFile', $event)"
         />
       </li>
       <li v-for="code in missing" :key="code" class="min-w-0 max-w-full">

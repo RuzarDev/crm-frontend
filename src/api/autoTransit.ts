@@ -1,3 +1,4 @@
+import type { SplitPartBody, SplitProposal } from '@/components/fileSplit/fileSplit'
 import apiClient from './client'
 import type {
   ReestrCargoOperationInput,
@@ -130,6 +131,9 @@ export interface TruckFile {
   returned?: boolean
   returnReason?: string | null
   returnedAtUtc?: string | null
+  /** Часть общего файла (15.12.2026): исходный файл и его страницы «1-2, 5». */
+  splitFromFileId?: string | null
+  splitPages?: string | null
 }
 
 export interface TruckEvent {
@@ -730,6 +734,14 @@ export const patchFile = (id: string, fileId: string, patch: FilePatch): Promise
  */
 export const returnFile = async (id: string, fileId: string, reason: string): Promise<TruckFile> =>
   (await apiClient.post<TruckFile>(`${base(id)}/files/${enc(fileId)}/return`, { reason }, { silentStatuses: FORM_SILENT })).data
+
+/** «Разделить на документы» (15.12.2026): разметка Zircon AI. Долго — до нескольких минут на скан. */
+export const splitProposal = async (id: string, fileId: string): Promise<SplitProposal> =>
+  (await apiClient.post<SplitProposal>(`${base(id)}/files/${enc(fileId)}/split-proposal`, null, { timeout: 300_000 })).data
+
+/** Сохранить части: новые файлы машины или партии рядом с исходным; ответ — карточка. */
+export const splitFile = (id: string, fileId: string, parts: SplitPartBody[]): Promise<TruckCard> =>
+  card(apiClient.post<TruckCard>(`${base(id)}/files/${enc(fileId)}/split`, { parts }, { silentStatuses: [409] }))
 
 export const deleteFile = (id: string, fileId: string): Promise<TruckCard> =>
   card(apiClient.delete<TruckCard>(`${base(id)}/files/${enc(fileId)}`, { silentStatuses: [409] }))

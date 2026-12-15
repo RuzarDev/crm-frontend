@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PhDownloadSimple, PhTrash } from '@phosphor-icons/vue'
+import { PhDownloadSimple, PhScissors, PhTrash } from '@phosphor-icons/vue'
+import FileSplitModal from '@/components/fileSplit/FileSplitModal.vue'
+import { isPdfName, type SplitPartBody } from '@/components/fileSplit/fileSplit'
 import ZSelect from '@/components/z/ZSelect.vue'
 import ZUpload from '@/components/z/ZUpload.vue'
 import { import40Api, type Import40FileDto, type Import40FileSection } from '@/api/import40'
@@ -133,9 +135,37 @@ const remove = async (f: Import40FileDto) => {
   await props.ctx.actions.mutate(`file-delete:${f.id}`, () => import40Api.deleteFile(props.ctx.kase.id, f.id), { done: 'broker.case.done.fileDeleted' })
 }
 
+// «Разделить на документы» (15.12.2026): клиент прислал всё одним PDF — декларант делит его на отдельные файлы с видом и кодом
+// гр.44 в имени (в КЕДЕН каждый документ прикладывается отдельно). Права — как на сервере: товаросопроводительные — админ, декларант,
+// РОП (CanManageDeclarations); сканы с границы — те, кто их грузит. Исходный файл остаётся.
+const canSplit = computed(() => props.ctx.perms.isAdmin
+  || (props.section === 'documents' ? props.ctx.perms.canManageDeclarations : props.section === 'border-scans' && props.ctx.perms.canBorderScans))
+const splittable = (f: Import40FileDto) => canSplit.value && isPdfName(f.originalFileName)
+const splitOpen = ref(false)
+const splitTarget = ref<Import40FileDto | null>(null)
+const openSplit = (f: Import40FileDto) => {
+  splitTarget.value = f
+  splitOpen.value = true
+}
+const splitLoadPdf = () => import40Api.downloadFile(props.ctx.kase.id, splitTarget.value!.id)
+const splitPropose = () => import40Api.splitProposal(props.ctx.kase.id, splitTarget.value!.id)
+const splitApply = async (parts: SplitPartBody[]) => {
+  let ok = false
+  await props.ctx.actions.mutate(`file-split:${splitTarget.value!.id}`, async () => {
+    await import40Api.splitFile(props.ctx.kase.id, splitTarget.value!.id, parts)
+    ok = true
+  })
+  if (ok) message.success(t('fileSplit.done', { n: parts.length }))
+  return ok
+}
+const splitKinds = computed(() => props.kinds ?? kindOptions.value)
+
 const who = (f: Import40FileDto) =>
   f.uploadedByStaffName ? t('import40Case.uploadedByStaff', { name: f.uploadedByStaffName }) : roleLabel(f.uploadedByBusinessRole, t)
-const meta = (f: Import40FileDto) => [formatFileSize(f.sizeBytes, t), who(f), formatStamp(f.createdAtUtc)].filter(Boolean).join(' · ')
+const meta = (f: Import40FileDto) => [
+  formatFileSize(f.sizeBytes, t), who(f), formatStamp(f.createdAtUtc),
+  f.splitPages ? t('broker.autoTransit.file.splitPart', { pages: f.splitPages }) : '',
+].filter(Boolean).join(' · ')
 
 const iconBase = 'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field border-0 bg-transparent p-0 text-ink-3 outline-hidden transition-colors duration-150 focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-45 aria-busy:cursor-progress motion-reduce:transition-none max-sm:size-11'
 const iconBtn = `${iconBase} hover:bg-sunken hover:text-ink`
@@ -195,6 +225,18 @@ const translations = injectCaseTranslations()
         >
           <PhDownloadSimple :size="17" aria-hidden="true" />
         </button>
+        <button
+          v-if="splittable(f)"
+          type="button"
+          :class="iconBtn"
+          :disabled="ctx.actions.busy()"
+          :aria-label="`${t('fileSplit.action')}: ${f.originalFileName}`"
+          :title="t('fileSplit.action')"
+          data-slot-split
+          @click="openSplit(f)"
+        >
+          <PhScissors :size="17" aria-hidden="true" />
+        </button>
         <!-- «Перевести (ИИ)» (очередь 4): документы и сканы на китайском/английском — на русский. -->
         <FileTranslateButton
           v-if="canTranslate(f)"
@@ -248,5 +290,14 @@ const translations = injectCaseTranslations()
         @select="upload"
       >{{ uploading ? t('broker.case.docs.uploading') : (dropText || t(multiple ? 'broker.case.docs.dropMany' : 'broker.case.docs.dropOne')) }}</ZUpload>
     </div>
+    <FileSplitModal
+      v-if="canSplit"
+      v-model:open="splitOpen"
+      :file-name="splitTarget?.originalFileName ?? ''"
+      :kinds="splitKinds"
+      :load-pdf="splitLoadPdf"
+      :propose="splitPropose"
+      :apply="splitApply"
+    />
   </div>
 </template>

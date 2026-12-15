@@ -1,3 +1,4 @@
+import type { SplitPartBody, SplitProposal } from '@/components/fileSplit/fileSplit'
 import type { TnvedEttRateDto } from '@/types/api'
 import apiClient from './client'
 import type { ConditionalReleaseDto } from './conditionalRelease'
@@ -813,6 +814,9 @@ export interface Import40FileDto {
   // Вид документа из чек-листа (раздел documents): invoice | transport | packing | contract |
   // origin | conformity | permit | other. null — вид не указан.
   docKind?: string | null
+  /** Часть общего файла (15.12.2026): исходный файл и его страницы «1-2, 5». */
+  splitFromFileId?: string | null
+  splitPages?: string | null
 }
 
 // Счёт AQNIET (BrokerInvoice) в карточке заявки — шаг 6 (задача 2.3).
@@ -1503,6 +1507,14 @@ export const import40Api = {
 
   // Вид документа у загруженного файла (01.11.2026, правки 30.10 п.4): «Что это за документ?» у «Других документов».
   // Файл клиента нового вида закрывает пункт доработки этого вида — как загрузка через «Приложить».
+  /** «Разделить на документы» (15.12.2026): разметка Zircon AI. Долго — до нескольких минут на скан. */
+  splitProposal: async (id: string, fileId: string): Promise<SplitProposal> =>
+    (await apiClient.post<SplitProposal>(
+      `/import40/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/split-proposal`, null, { timeout: 300_000 })).data,
+  /** Сохранить части рядом с исходным файлом; ответ — новые файлы. */
+  splitFile: async (id: string, fileId: string, parts: SplitPartBody[]): Promise<Import40FileDto[]> =>
+    (await apiClient.post<Import40FileDto[]>(
+      `/import40/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/split`, { parts })).data,
   setFileKind: async (id: string, fileId: string, kind: string, opts?: { silent?: boolean }): Promise<Import40FileDto> => {
     const response = await apiClient.put<Import40FileDto>(
       `/import40/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/kind`,

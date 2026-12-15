@@ -30,6 +30,7 @@ const emit = defineEmits<{
   patch: [file: TruckFile, patch: FilePatch]
   remove: [file: TruckFile]
   return: [file: TruckFile]
+  split: [file: TruckFile]
   retry: [index: number]
   retryAll: []
   dropUpload: [index: number]
@@ -62,11 +63,13 @@ const retryableCount = computed(() => props.queue.filter((i) => i.state === 'fai
           :can-patch="rights.patchFile"
           :can-delete="rights.deleteFile"
           :can-return="rights.returnFile"
+          :can-split="rights.upload"
           :busy="busy"
           @download="emit('download', $event)"
           @patch="(file, patch) => emit('patch', file, patch)"
           @remove="emit('remove', $event)"
           @return="emit('return', $event)"
+          @split="emit('split', $event)"
         />
       </li>
     </ul>

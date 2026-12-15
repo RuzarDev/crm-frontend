@@ -1,3 +1,4 @@
+import type { SplitPartBody } from '@/components/fileSplit/fileSplit'
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as api from '@/api/autoTransit'
@@ -241,6 +242,8 @@ export function useTruck(id: () => string, opts: UseTruckOptions = {}) {
   const leavePi = (partyId: string) => run((i) => api.leavePi(i, partyId), undefined, [...SHARED_PI_ERROR_CODES])
   const patchFile = (fileId: string, patch: FilePatch, truckId?: string) => run((i) => api.patchFile(i, fileId, patch), truckId)
   const deleteFile = (fileId: string) => run((i) => api.deleteFile(i, fileId))
+  /** «Разделить на документы» (15.12.2026): части сохраняются рядом с исходным, ответ — карточка. */
+  const splitFile = (fileId: string, parts: SplitPartBody[]) => run((i) => api.splitFile(i, fileId, parts))
   /** «Вернуть с причиной» (очередь 3): ответ — файл, а не карточка; он заменяет свой файл в карточке на месте. */
   const returnFile = (fileId: string, reason: string) => run(async (i) => {
     const f = await api.returnFile(i, fileId, reason)
@@ -317,7 +320,7 @@ export function useTruck(id: () => string, opts: UseTruckOptions = {}) {
   return {
     card, loading, notFound, loadError, reloadError, busy, uploading,
     reload, mark, undo, submit, unsubmit, setTd, piSubmitted, piUnsubmit, setProblem, clearProblem, archive, unarchive, updateTruck,
-    addParty, updateParty, deleteParty, joinPi, leavePi, patchFile, deleteFile, returnFile, upload,
+    addParty, updateParty, deleteParty, joinPi, leavePi, patchFile, deleteFile, returnFile, splitFile, upload,
     queue, retryUpload, retryAllUploads, removeUpload,
   }
 }
