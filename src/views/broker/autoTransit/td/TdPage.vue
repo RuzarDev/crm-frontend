@@ -378,6 +378,16 @@ const kedenScansNote = computed(() => {
   const list = [t(`${T}.kedenDraft.scanCmr`, { n: n(s.cmr) }), t(`${T}.kedenDraft.scanInvoice`, { n: n(s.invoice) }), t(`${T}.kedenDraft.scanPacking`, { n: n(s.packing) })].join(', ')
   return `${t(`${T}.kedenDraft.scans`, { list })} ${t(`${T}.kedenDraft.${s.pending ? 'scansPending' : 'scansMissing'}`)}`
 })
+// Вторая волна 18.12: какие файлы и страницы уйдут сканами (разметка общего PDF бывает неверной) и какое количество уйдёт
+// у товаров с дополнительной единицей (Zircon берёт число из инвойса: штуки это или упаковки — сверяет декларант).
+const kedenScanFiles = computed(() => (isDraft.value ? [] : kedenScans.value?.files ?? []).filter((f) => f.detected).map((f) =>
+  t(`${T}.kedenDraft.${f.pages ? 'scanFilePages' : 'scanFile'}`, { kind: t(`${T}.kedenDraft.scanKind.${f.kind}`), file: f.fileName, pages: f.pages ?? '' })))
+const kedenQuantityNote = computed(() => {
+  const list = readOnly.value || isDraft.value ? [] : response.value?.kedenQuantities ?? []
+  if (!list.length) return ''
+  const items = list.slice(0, 8).map((x) => t(`${T}.kedenDraft.quantityItem`, { n: x.index + 1, q: x.quantity, u: x.unit }).trim())
+  return t(`${T}.kedenDraft.quantity`, { list: items.join('; ') + (list.length > 8 ? '…' : ''), hint: t(`${T}.kedenDraft.quantityHint`) })
+})
 const kedenDraftBusy = ref(false)
 // Аудит 09.12.2026: ПИ уже подана или черновик уже создавался — второй черновик в КЕДЕН только после подтверждения.
 const piSubmitted = computed(() => !!response.value?.party.piSubmitted)
@@ -732,6 +742,13 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
         </ul>
       </ZAlert>
       <ZAlert v-if="kedenScansNote && !isDraft" type="info" show-icon data-td-keden-scans>{{ kedenScansNote }}</ZAlert>
+      <ZAlert v-if="kedenScanFiles.length" type="info" show-icon data-td-keden-scan-files>
+        <span>{{ t(`${T}.kedenDraft.scanDetected`) }}</span>
+        <ul class="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 text-sm">
+          <li v-for="(line, i) in kedenScanFiles" :key="i" class="break-words">{{ line }}</li>
+        </ul>
+      </ZAlert>
+      <ZAlert v-if="kedenQuantityNote" type="warning" show-icon data-td-keden-quantity>{{ kedenQuantityNote }}</ZAlert>
       <ZAlert v-if="piSubmitted && !readOnly" type="warning" show-icon data-td-pi-submitted>
         {{ t(`${T}.piSubmittedNote`, { n: party?.piNumber ?? '' }) }}
       </ZAlert>
