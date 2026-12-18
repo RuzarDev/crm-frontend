@@ -74,6 +74,9 @@ const normalize = (s: AutoTransitSettings): AutoTransitSettings => ({
   submitterBin: s.submitterBin ?? null,
   submitterName: s.submitterName ?? null,
   ...Object.fromEntries(FIRM_TEXT.map((f) => [f.key, s[f.key] ?? null])),
+  // 18.12.2026: счётчик номера договора экспедиции (11005)
+  contractNumberPrefix: s.contractNumberPrefix ?? null,
+  contractNumberNext: s.contractNumberNext ?? 0,
 })
 const apply = (s: AutoTransitSettings) => {
   if (s.workbookTemplate !== undefined) workbook.value = s.workbookTemplate ?? null
@@ -95,6 +98,11 @@ const load = async () => {
 onMounted(load)
 
 const trimOrNull = (v: string | null | undefined): string | null => (v && v.trim() ? v.trim() : null)
+/** Следующий номер договора из поля ввода: только цифры; пусто — 0 (счётчик выключен). */
+const nextNumber = (v: unknown): number => {
+  const digits = String(v ?? '').replace(/\D/g, '').slice(0, 7)
+  return digits ? Number(digits) : 0
+}
 /** Тело PUT: строки без краевых пробелов, пустое — null. */
 const body = (d: AutoTransitSettings): AutoTransitSettings => ({
   guaranteeTypeCode: trimOrNull(d.guaranteeTypeCode),
@@ -109,6 +117,8 @@ const body = (d: AutoTransitSettings): AutoTransitSettings => ({
   submitterBin: trimOrNull(d.submitterBin),
   submitterName: trimOrNull(d.submitterName),
   ...Object.fromEntries(FIRM_TEXT.map((f) => [f.key, trimOrNull(d[f.key])])),
+  contractNumberPrefix: trimOrNull(d.contractNumberPrefix),
+  contractNumberNext: Number.isInteger(d.contractNumberNext) && (d.contractNumberNext as number) >= 0 ? d.contractNumberNext : 0,
 })
 const reps = (d: AutoTransitSettings): AutoRepresentative[] => d.representatives ?? []
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== saved.value)
@@ -348,6 +358,19 @@ const deleteBtn = 'inline-flex size-9 shrink-0 cursor-pointer items-center justi
           </ZField>
           <ZField :label="t(`${S}.aeoDate`)" :error="errors.aeoCertificateDate">
             <ZDate :value="draft.aeoCertificateDate" allow-clear :disabled="!canEdit" class="max-sm:h-11" data-f="aeoCertificateDate" @update:value="draft.aeoCertificateDate = $event" />
+          </ZField>
+        </div>
+      </section>
+
+      <section class="flex min-w-0 flex-col gap-3 border-t border-line pt-5" aria-labelledby="ats-contract-number" data-contract-counter>
+        <h2 id="ats-contract-number" :class="groupTitle">{{ t(`${S}.groupContractNumber`) }}</h2>
+        <p class="m-0 text-sm text-ink-soft">{{ t(`${S}.contractCounterHint`) }}</p>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ZField :label="t(`${S}.contractPrefix`)" :error="errors.contractNumberPrefix">
+            <ZInput :value="draft.contractNumberPrefix" mono :maxlength="30" :disabled="!canEdit" class="max-sm:h-11" placeholder="UN2026/" data-f="contractNumberPrefix" @update:value="draft.contractNumberPrefix = str($event)" />
+          </ZField>
+          <ZField :label="t(`${S}.contractNext`)" :error="errors.contractNumberNext">
+            <ZInput :value="draft.contractNumberNext == null ? '' : String(draft.contractNumberNext)" mono inputmode="numeric" :maxlength="7" :disabled="!canEdit" class="max-sm:h-11" data-f="contractNumberNext" @update:value="draft.contractNumberNext = nextNumber($event)" />
           </ZField>
         </div>
       </section>

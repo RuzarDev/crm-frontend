@@ -486,6 +486,8 @@ export interface DeclarationResponse {
   hints?: CorrectionHint[]
   /** Черновик ПИ, созданный в КЕДЕН расширением «Zircon → КЕДЕН» (07.12.2026); null — не создавали. */
   kedenDraft?: KedenDraftMark | null
+  /** 18.12.2026: сколько сканов уйдёт в черновик КЕДЕН; старый сервер не шлёт. */
+  kedenScans?: KedenScansSummary | null
   /** У главной — файлы машин присоединённых партий (для «Заполнить из документов»); иначе []. */
   groupFiles?: GroupFile[]
   /** Только в ответе PUT (11.12.2026): representatives_limit | representative_not_remembered — ПИ при этом сохранена. */
@@ -505,7 +507,15 @@ export type GroupFile = TruckFile & { truckId: string; plate: string }
  */
 export interface DeclarationSaveBody { version: number; data: DeclarationData; rememberRepresentative?: boolean }
 
-export interface KedenDraftMark { kedenId: string; atUtc: string; by: string | null; failedSteps: number | null; flkCount: number | null }
+/** Блок плана, который не заполнился в КЕДЕН (или заполнился с замечанием), и причина — ответ КЕДЕН (расширение 0.7.0+). */
+export interface KedenStepError { id: string | null; title: string | null; error: string | null; partial?: boolean }
+export interface KedenDraftMark {
+  kedenId: string; atUtc: string; by: string | null; failedSteps: number | null; flkCount: number | null
+  /** null — расширение старее 0.7.0 и причин не прислало. */
+  errors?: KedenStepError[] | null
+}
+/** Сканы, которые уйдут в черновик КЕДЕН: файлов к CMR, инвойсу, упаковочному; pending — общий файл ещё размечается. */
+export interface KedenScansSummary { cmr: number; invoice: number; packing: number; pending: boolean }
 export const kedenDraftOpenUrl = (kedenId: string): string =>
   `https://keden.kgd.gov.kz/declarations/PI/2/${encodeURIComponent(kedenId)}/main/information`
 
@@ -648,6 +658,9 @@ export interface AutoTransitSettings {
   submitterBank?: string | null
   submitterIik?: string | null
   submitterBik?: string | null
+  /** 18.12.2026: счётчик номера договора экспедиции (11005). Префикс пуст или следующий номер 0 — выключен. */
+  contractNumberPrefix?: string | null
+  contractNumberNext?: number | null
 }
 
 export interface ContractTemplateInfo {

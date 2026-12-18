@@ -239,6 +239,34 @@ describe('TdPage', () => {
     expect(has('[data-td-keden-mark]')).toBe(false)
   })
 
+  it('18.12.2026: причины сбоев черновика и подсказка про сканы', async () => {
+    await open(response({
+      kedenDraft: {
+        kedenId: '01MA2T', atUtc: '2026-12-17T20:15:00Z', by: null, failedSteps: 1, flkCount: 20,
+        errors: [
+          { id: 'goods', title: 'Товары (1)', error: 'КЕДЕН не принял ни одного товара из 1 — товар 1: Код ТН ВЭД не найден' },
+          { id: 'driver', title: 'Водитель', error: 'КЕДЕН ответил 400: телефон', partial: true },
+        ],
+      },
+      kedenScans: { cmr: 1, invoice: 0, packing: 0, pending: false },
+    }))
+    const errors = w.get('[data-td-keden-errors]').findAll('li').map((li) => li.text())
+    expect(errors).toHaveLength(2)
+    expect(errors[0]).toContain('Не заполнилось в КЕДЕН: Товары (1)')
+    expect(errors[0]).toContain('Код ТН ВЭД не найден')
+    expect(errors[1]).toContain('Заполнилось с замечанием: Водитель')
+    const scans = w.get('[data-td-keden-scans]').text()
+    expect(scans).toContain('CMR — 1, инвойс — нет, упаковочный — нет')
+    expect(scans).toContain('Разделить на документы')
+    w.unmount()
+    // всё на месте — подсказки нет; общий файл ещё размечается — просим подождать
+    await open(response({ kedenScans: { cmr: 1, invoice: 1, packing: 2, pending: false } }))
+    expect(has('[data-td-keden-scans]')).toBe(false)
+    w.unmount()
+    await open(response({ kedenScans: { cmr: 0, invoice: 0, packing: 0, pending: true } }))
+    expect(w.get('[data-td-keden-scans]').text()).toContain('подождите минуту')
+  })
+
   it('ТД не найдена — пустое состояние со ссылкой к машине', async () => {
     api.getDeclaration.mockRejectedValue(httpError(404))
     await router.push('/auto-transit/t1/parties/p1/td')

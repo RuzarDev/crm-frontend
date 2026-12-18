@@ -117,7 +117,9 @@ describe('tdModel: машины и водитель', () => {
 
   it('состояние раздела: пусто / требует внимания / заполнен', () => {
     expect(vehiclesState(dataToAuto(null))).toBe('empty')
-    expect(vehiclesState({ vehicles: [tractor()], driver: { ...driver, docNumber: null } })).toBe('warn')
+    // 18.12.2026: номер документа водителя не обязателен; без ФИО — требует внимания
+    expect(vehiclesState({ vehicles: [tractor()], driver: { ...driver, docNumber: null } })).toBe('done')
+    expect(vehiclesState({ vehicles: [tractor()], driver: { ...driver, fullName: null } })).toBe('warn')
     expect(vehiclesState({ vehicles: [tractor({ countryCode: null })], driver })).toBe('warn')
     expect(vehiclesState({ vehicles: [tractor(), trailer()], driver })).toBe('done')
   })

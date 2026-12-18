@@ -71,6 +71,9 @@ describe('AutoTransitSettingsPage', () => {
     await mountAs(['autotransit.read', 'autotransit.manage'])
     await setInput('[data-f="aeoCertificateNumber"]', ' KZ/УЭО/0001 ')
     await w.get('[data-doc44-row]:last-child [data-doc44-delete]').trigger('click')
+    // 18.12.2026: счётчик номера договора экспедиции — префикс и следующий номер (только цифры)
+    await setInput('[data-f="contractNumberPrefix"]', ' UN2026/ ')
+    await setInput('[data-f="contractNumberNext"]', '17a9')
     const saved = { ...DEFAULTS(), aeoCertificateNumber: 'KZ/УЭО/0001' }
     api.saveSettings.mockResolvedValue(saved)
     await w.get('[data-settings-form]').trigger('submit')
@@ -78,6 +81,7 @@ describe('AutoTransitSettingsPage', () => {
     const body = api.saveSettings.mock.calls[0]![0] as AutoTransitSettings
     expect(body.aeoCertificateNumber).toBe('KZ/УЭО/0001')
     expect(body.guaranteeBasisCode).toBe('103')
+    expect([body.contractNumberPrefix, body.contractNumberNext]).toEqual(['UN2026/', 179])
     expect(body.doc44Template.map((d) => d.code)).toEqual(['02015', '04021', '04131', '09011', '11005'])
     expect(msg.success).toHaveBeenCalledWith('Настройки авто-транзита сохранены')
   })
