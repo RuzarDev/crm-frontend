@@ -236,12 +236,13 @@ export function removeVehicle(list: AutoVehicle[], index: number): AutoVehicle[]
   })
 }
 
-/** Точка в меню: пусто — ни машин, ни водителя; заполнен — у машин номер, страна и тип, у водителя ФИО и документ. */
+/** Точка в меню: пусто — ни машин, ни водителя; заполнен — у машин номер, страна и тип, у водителя ФИО. */
 export function vehiclesState(auto: AutoPart): 'done' | 'warn' | 'empty' {
   const driverEmpty = DRIVER_KEYS.every((k) => blank(auto.driver[k]))
   if (!auto.vehicles.length && driverEmpty) return 'empty'
   const vehiclesOk = auto.vehicles.length > 0 && auto.vehicles.every((v) => !blank(v.regNumber) && !blank(v.countryCode) && !blank(v.typeCode))
-  const driverOk = !blank(auto.driver.fullName) && !blank(auto.driver.docNumber)
+  // 18.12.2026: номер документа водителя не обязателен (ответ декларанта: «указывать не нужно»)
+  const driverOk = !blank(auto.driver.fullName)
   return vehiclesOk && driverOk ? 'done' : 'warn'
 }
 

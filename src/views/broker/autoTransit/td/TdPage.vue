@@ -367,6 +367,17 @@ const kedenMarkText = computed(() => {
   parts.push(m.flkCount ? t(`${T}.kedenDraft.markFlk`, { n: m.flkCount }) : t(`${T}.kedenDraft.markFlkOk`))
   return parts.join(' · ')
 })
+// 18.12.2026: что не заполнилось в черновике и почему (расширение 0.7.0+); замечания запасных шагов — отдельно, мягче.
+const kedenErrors = computed(() => (kedenMark.value?.errors ?? []).filter((e) => e && e.error))
+// Сканы до нажатия «Черновик в КЕДЕН»: показываем, только когда чего-то не хватает или общий файл ещё размечается.
+const kedenScans = computed(() => (readOnly.value ? null : response.value?.kedenScans ?? null))
+const kedenScansNote = computed(() => {
+  const s = kedenScans.value
+  if (!s || (s.cmr && s.invoice && s.packing)) return ''
+  const n = (v: number) => (v ? String(v) : t(`${T}.kedenDraft.scanNone`))
+  const list = [t(`${T}.kedenDraft.scanCmr`, { n: n(s.cmr) }), t(`${T}.kedenDraft.scanInvoice`, { n: n(s.invoice) }), t(`${T}.kedenDraft.scanPacking`, { n: n(s.packing) })].join(', ')
+  return `${t(`${T}.kedenDraft.scans`, { list })} ${t(`${T}.kedenDraft.${s.pending ? 'scansPending' : 'scansMissing'}`)}`
+})
 const kedenDraftBusy = ref(false)
 // Аудит 09.12.2026: ПИ уже подана или черновик уже создавался — второй черновик в КЕДЕН только после подтверждения.
 const piSubmitted = computed(() => !!response.value?.party.piSubmitted)
@@ -713,7 +724,14 @@ const backClass = 'inline-flex min-h-9 items-center gap-1.5 rounded-row text-[13
       <ZAlert v-if="kedenMark" :type="kedenMark.flkCount || kedenMark.failedSteps ? 'warning' : 'success'" show-icon data-td-keden-mark>
         <span>{{ kedenMarkText }}</span>
         <a :href="kedenDraftOpenUrl(kedenMark.kedenId)" target="_blank" rel="noopener" class="ml-2 font-semibold underline">{{ t(`${T}.kedenDraft.markOpen`) }}</a>
+        <ul v-if="kedenErrors.length" class="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-sm" data-td-keden-errors>
+          <li v-for="(e, i) in kedenErrors" :key="i" class="break-words">
+            <span class="font-semibold">{{ e.partial ? t(`${T}.kedenDraft.errorsPartial`) : t(`${T}.kedenDraft.errorsTitle`) }}: {{ e.title || e.id }}</span>
+            — {{ e.error }}
+          </li>
+        </ul>
       </ZAlert>
+      <ZAlert v-if="kedenScansNote && !isDraft" type="info" show-icon data-td-keden-scans>{{ kedenScansNote }}</ZAlert>
       <ZAlert v-if="piSubmitted && !readOnly" type="warning" show-icon data-td-pi-submitted>
         {{ t(`${T}.piSubmittedNote`, { n: party?.piNumber ?? '' }) }}
       </ZAlert>
