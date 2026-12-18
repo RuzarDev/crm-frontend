@@ -488,6 +488,7 @@ export interface DeclarationResponse {
   kedenDraft?: KedenDraftMark | null
   /** 18.12.2026: сколько сканов уйдёт в черновик КЕДЕН; старый сервер не шлёт. */
   kedenScans?: KedenScansSummary | null
+  kedenQuantities?: KedenQuantity[]
   /** У главной — файлы машин присоединённых партий (для «Заполнить из документов»); иначе []. */
   groupFiles?: GroupFile[]
   /** Только в ответе PUT (11.12.2026): representatives_limit | representative_not_remembered — ПИ при этом сохранена. */
@@ -515,7 +516,14 @@ export interface KedenDraftMark {
   errors?: KedenStepError[] | null
 }
 /** Сканы, которые уйдут в черновик КЕДЕН: файлов к CMR, инвойсу, упаковочному; pending — общий файл ещё размечается. */
-export interface KedenScansSummary { cmr: number; invoice: number; packing: number; pending: boolean }
+export interface KedenScanFile { kind: 'cmr' | 'invoice' | 'packing'; fileName: string; pages: string | null; detected: boolean }
+export interface KedenScansSummary {
+  cmr: number; invoice: number; packing: number; pending: boolean
+  /** Что именно уйдёт: файл и страницы; detected — вид определил Zircon (не человек). */
+  files?: KedenScanFile[]
+}
+/** Количество в дополнительной единице, которое уйдёт в КЕДЕН: номер товара с нуля, число из ПИ, единица по ТН ВЭД. */
+export interface KedenQuantity { index: number; quantity: number; unit: string }
 export const kedenDraftOpenUrl = (kedenId: string): string =>
   `https://keden.kgd.gov.kz/declarations/PI/2/${encodeURIComponent(kedenId)}/main/information`
 

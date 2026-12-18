@@ -267,6 +267,28 @@ describe('TdPage', () => {
     expect(w.get('[data-td-keden-scans]').text()).toContain('подождите минуту')
   })
 
+  it('18.12.2026: страницы сканов, определённые Zircon, и количество в доп. единице — на проверку декларанту', async () => {
+    await open(response({
+      kedenScans: {
+        cmr: 1, invoice: 1, packing: 1, pending: false,
+        files: [
+          { kind: 'cmr', fileName: 'cmr.pdf', pages: null, detected: false },
+          { kind: 'invoice', fileName: 'все документы.pdf', pages: '3-4', detected: true },
+          { kind: 'packing', fileName: 'фото.jpeg', pages: null, detected: true },
+        ],
+      },
+      kedenQuantities: [{ index: 0, quantity: 718, unit: 'шт' }],
+    }))
+    expect(has('[data-td-keden-scans]')).toBe(false)
+    const lines = w.get('[data-td-keden-scan-files]').findAll('li').map((li) => li.text())
+    expect(lines).toEqual(['инвойс: «все документы.pdf», стр. 3-4', 'упаковочный: «фото.jpeg»'])
+    expect(w.get('[data-td-keden-quantity]').text()).toContain('товар 1 — 718 шт')
+    w.unmount()
+    await open(response())
+    expect(has('[data-td-keden-scan-files]')).toBe(false)
+    expect(has('[data-td-keden-quantity]')).toBe(false)
+  })
+
   it('ТД не найдена — пустое состояние со ссылкой к машине', async () => {
     api.getDeclaration.mockRejectedValue(httpError(404))
     await router.push('/auto-transit/t1/parties/p1/td')
